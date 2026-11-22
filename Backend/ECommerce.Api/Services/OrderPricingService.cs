@@ -1,13 +1,7 @@
-using System.ComponentModel.DataAnnotations;
 using ECommerce.Api.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.Api.Services;
-
-public sealed record CartQuoteRequest(
-    [Required(ErrorMessage = "Cart items are required.")]
-    [MaxLength(100, ErrorMessage = "A cart can contain at most 100 different products.")]
-    IReadOnlyCollection<CheckoutLineRequest> Items);
 
 public static class CartLineIssues
 {

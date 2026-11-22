@@ -4,12 +4,11 @@ import { emptyCard, toCardPayload, withCardFieldErrors } from '../cardPayment'
 import CardFields from '../components/CardFields'
 import FormField from '../components/FormField'
 import { OrderTotals } from '../components/OrderParts'
-import { Alert, EmptyState, Skeleton } from '../components/ui/Feedback'
+import { Alert, EmptyState, ErrorState, Skeleton } from '../components/ui/Feedback'
 import Icon from '../components/ui/Icon'
 import ProductImage from '../components/ui/ProductImage'
 import { Link, useRouter } from '../router'
 import { useStore } from '../store'
-import { useCartQuote } from '../useCartQuote'
 import { useForm } from '../useForm'
 import { validateCheckout } from '../validation'
 
@@ -30,9 +29,8 @@ const PAYMENT_OPTIONS = [
 ]
 
 function CheckoutForm() {
-  const { cart, token, user, clearCart } = useStore()
+  const { cart, token, user, refreshCart } = useStore()
   const { navigate } = useRouter()
-  const { quote, loading: quoteLoading, error: quoteError, reload } = useCartQuote()
   const form = useForm({ ...initialValues, fullName: user.displayName }, validateCheckout)
   const { values, errors, handleChange, handleBlur, validateAll, applyServerError } = form
   const [status, setStatus] = useState('')
@@ -49,12 +47,12 @@ function CheckoutForm() {
     setSubmitting(true)
 
     try {
-      // Only WHAT is being bought is sent; the server prices it, adds delivery and charges the total it calculates.
+      // No items or prices are sent: the server orders what's in the cart it stores, prices it,
+      // adds delivery and charges the total it calculates.
       const order = await apiRequest('/api/checkout', {
         method: 'POST',
         token,
         body: {
-          items: cart.map((item) => ({ productId: item.productId, quantity: item.quantity })),
           address: {
             fullName: values.fullName,
             phoneNumber: values.phoneNumber,
@@ -68,20 +66,21 @@ function CheckoutForm() {
         },
       })
 
-      // The order exists even if the card was declined: the cart is now the order, which can be paid again.
-      clearCart()
+      // The order exists even if the card was declined: the server emptied the cart into the order,
+      // which can be paid again from its page.
+      await refreshCart()
       navigate(`/orders/${order.id}?placed=1`, { replace: true })
     } catch (error) {
       setStatus(applyServerError(withCardFieldErrors(error)))
-      if (error.status === 409) {
-        reload()
+      if (error.status === 409 || error.status === 400) {
+        refreshCart()
       }
       setSubmitting(false)
     }
   }
 
   const fieldProps = (name) => ({ name, value: values[name], error: errors[name], onChange: handleChange, onBlur: handleBlur })
-  const canSubmit = quote && !quote.hasIssues && !quoteLoading
+  const canSubmit = cart.lines.length > 0 && !cart.hasIssues
 
   return (
     <div className="split-layout">
@@ -135,9 +134,7 @@ function CheckoutForm() {
           {submitting && <span className="spinner" aria-hidden="true" />}
           {submitting
             ? 'Placing your order…'
-            : quote
-              ? <><Icon name="lock" size={17} /> {values.paymentMethod === 'MockCard' ? `Pay ${formatPrice(quote.total)}` : `Place order · ${formatPrice(quote.total)}`}</>
-              : 'Place order'}
+            : <><Icon name="lock" size={17} /> {values.paymentMethod === 'MockCard' ? `Pay ${formatPrice(cart.total)}` : `Place order · ${formatPrice(cart.total)}`}</>}
         </button>
         <p className="subtle" style={{ fontSize: '0.82rem', textAlign: 'center' }}>
           The total is calculated and confirmed by our server when you place the order.
@@ -152,35 +149,26 @@ function CheckoutForm() {
           </div>
 
           <div className="mini-lines">
-            {cart.map((item) => {
-              const line = quote?.lines.find((candidate) => candidate.productId === item.productId)
-              return (
-                <div key={item.productId} className="mini-line">
-                  <ProductImage src={item.imageUrl} iconSize={18} />
-                  <div>
-                    <strong>{item.productName}</strong>
-                    <span className="muted">Qty {item.quantity}</span>
-                    {line?.issue && <span className="line-issue"><Icon name="alert" size={14} /> {line.issueMessage}</span>}
-                  </div>
-                  <span>{line ? (line.issue ? '—' : formatPrice(line.lineTotal)) : <Skeleton width={60} />}</span>
+            {cart.lines.map((line) => (
+              <div key={line.productId} className="mini-line">
+                <ProductImage src={line.imageUrl} iconSize={18} />
+                <div>
+                  <strong>{line.productName}</strong>
+                  <span className="muted">Qty {line.quantity}</span>
+                  {line.issue && <span className="line-issue"><Icon name="alert" size={14} /> {line.issueMessage}</span>}
                 </div>
-              )
-            })}
+                <span>{line.issue ? '—' : formatPrice(line.lineTotal)}</span>
+              </div>
+            ))}
           </div>
 
           <hr className="divider" />
-          {quoteError ? (
-            <Alert tone="error">Couldn’t calculate your total. <button type="button" className="link" onClick={reload}>Try again</button></Alert>
-          ) : quote ? (
-            <OrderTotals totals={quote} />
-          ) : (
-            <div className="stack-sm"><Skeleton /><Skeleton /><Skeleton height={22} /></div>
-          )}
+          <OrderTotals totals={cart} />
 
-          {quote?.deliveryFee > 0 && quote.amountUntilFreeDelivery > 0 && (
-            <Alert>Add {formatPrice(quote.amountUntilFreeDelivery)} more to get free delivery.</Alert>
+          {cart.deliveryFee > 0 && cart.amountUntilFreeDelivery > 0 && (
+            <Alert>Add {formatPrice(cart.amountUntilFreeDelivery)} more to get free delivery.</Alert>
           )}
-          {quote?.hasIssues && (
+          {cart.hasIssues && (
             <Alert tone="warning">Some items can’t be ordered right now. <Link to="/cart" className="link">Review your cart</Link></Alert>
           )}
         </div>
@@ -190,7 +178,7 @@ function CheckoutForm() {
 }
 
 function CheckoutPage() {
-  const { cart, user, isCustomer } = useStore()
+  const { cart, cartError, refreshCart, user, isCustomer } = useStore()
 
   if (!user) {
     return (
@@ -214,7 +202,17 @@ function CheckoutPage() {
     )
   }
 
-  if (cart.length === 0) {
+  if (!cart) {
+    return (
+      <div className="page">
+        {cartError
+          ? <ErrorState title="Couldn’t load your cart" message={cartError} onRetry={refreshCart} />
+          : <div className="card stack-sm"><Skeleton /><Skeleton /><Skeleton height={22} /></div>}
+      </div>
+    )
+  }
+
+  if (cart.lines.length === 0) {
     return (
       <div className="page">
         <div className="card">

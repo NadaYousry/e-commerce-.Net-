@@ -93,11 +93,18 @@ function HomePage() {
     }
   }
 
-  function handleAdd(product) {
-    const inCart = addToCart(product)
-    toast.success(inCart >= product.stockQuantity && inCart > 1
-      ? `${product.name}: you have all ${inCart} available in your cart.`
-      : `${product.name} added to your cart.`)
+  async function handleAdd(product) {
+    try {
+      const updated = await addToCart(product)
+      // A notice means the server capped the quantity at the available stock.
+      if (updated.notices.length > 0) {
+        updated.notices.forEach((notice) => toast.info(notice))
+      } else {
+        toast.success(`${product.name} added to your cart.`)
+      }
+    } catch (error) {
+      toast.error(error.message)
+    }
   }
 
   const active = hasActiveFilters(filters)

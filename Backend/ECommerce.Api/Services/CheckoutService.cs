@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using ECommerce.Api.Data;
 using ECommerce.Api.Entities;
+using ECommerce.Api.Features.Carts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -31,11 +32,9 @@ public sealed record CheckoutLineRequest(
     [Range(1, 1000, ErrorMessage = "Quantity must be between 1 and 1000.")]
     int Quantity);
 
-// No prices or totals in here: the client only says WHAT it wants; the server decides what it costs.
+// No items, prices or totals in here: the products come from the customer's cart in the database,
+// and the server decides what everything costs.
 public sealed record CheckoutRequest(
-    [Required(ErrorMessage = "Your cart is empty.")]
-    [MinLength(1, ErrorMessage = "Your cart is empty.")]
-    IReadOnlyCollection<CheckoutLineRequest> Items,
     [Required(ErrorMessage = "Delivery address is required.")]
     CheckoutAddressRequest Address,
     [EnumDataType(typeof(PaymentMethod), ErrorMessage = "Choose a valid payment method.")]
@@ -55,28 +54,26 @@ public sealed class CheckoutService(
     IOrderPricingService pricingService,
     IPaymentGateway paymentGateway,
     IOrderService orderService,
+    ICartService cartService,
     IOptions<PaymentOptions> paymentOptions) : ICheckoutService
 {
     public async Task<OrderDetailsResponse> PlaceOrderAsync(Guid userId, CheckoutRequest request)
     {
-        if (request.Items is null || request.Items.Count == 0)
-        {
-            throw new RequestValidationException("Items", "Your cart is empty.");
-        }
-
-        if (request.Items.Select(item => item.ProductId).Distinct().Count() != request.Items.Count)
-        {
-            throw new RequestValidationException("Items", "Each product can only appear once in a checkout request.");
-        }
-
         string? cardNumber = null;
         if (request.PaymentMethod == PaymentMethod.MockCard)
         {
             cardNumber = ValidateCard(request.Card);
         }
 
+        // What is ordered comes from the customer's cart in the database, never from the request.
+        var cartLines = await cartService.GetLinesAsync(userId);
+        if (cartLines.Count == 0)
+        {
+            throw new RequestValidationException("Items", "Your cart is empty.");
+        }
+
         // Prices, discounts, delivery fee and stock all come from the database.
-        var quote = await pricingService.QuoteAsync(request.Items);
+        var quote = await pricingService.QuoteAsync(cartLines);
         if (quote.HasIssues)
         {
             var problems = quote.Lines.Where(line => line.Issue is not null).Select(line => $"{line.ProductName}: {line.IssueMessage}");
@@ -141,14 +138,22 @@ public sealed class CheckoutService(
 
             dbContext.Orders.Add(order);
             await dbContext.SaveChangesAsync();
+            // The cart becomes the order: both changes are saved together or not at all.
+            await cartService.ClearUserCartAsync(userId);
             await transaction.CommitAsync();
             return await orderService.GetForCustomerAsync(userId, order.Id);
         }
 
-        // Card: save the order as Pending first (no stock taken), then try the payment.
-        // If the payment fails, the order stays Pending and the customer can retry.
-        dbContext.Orders.Add(order);
-        await dbContext.SaveChangesAsync();
+        // Card: save the order as Pending first (no stock taken) and empty the cart in the same transaction,
+        // then try the payment. If the payment fails, the order stays Pending and the customer can retry it.
+        await using (var orderTransaction = await dbContext.Database.BeginTransactionAsync())
+        {
+            dbContext.Orders.Add(order);
+            await dbContext.SaveChangesAsync();
+            await cartService.ClearUserCartAsync(userId);
+            await orderTransaction.CommitAsync();
+        }
+
         return await ChargeAsync(userId, order.Id, cardNumber!, request.Card!);
     }
 

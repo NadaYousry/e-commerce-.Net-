@@ -137,9 +137,11 @@ public sealed class AuthorizationTests : IDisposable
         var alice = await _factory.SignInAsync("alice@example.com");
         var bob = await _factory.SignInAsync("bob@example.com");
 
+        (await alice.PostAsJsonAsync("/api/cart/items", new { productId, quantity = 1 })).EnsureSuccessStatusCode();
         var checkout = await alice.PostAsJsonAsync("/api/checkout", new
         {
-            items = new[] { new { productId, quantity = 1 } },
+            // Attempted tampering: checkout ignores client-sent items and orders what's in the server cart.
+            items = new[] { new { productId, quantity = 99 } },
             address = new { fullName = "  Alice Smith ", phoneNumber = "+201000000000", country = "Egypt", city = " Cairo ", streetAddress = "1 Nile St", buildingApartmentDetails = " " },
             paymentMethod = "CashOnDelivery",
             // Attempted tampering: these fields don't exist on CheckoutRequest and are ignored.
@@ -152,6 +154,9 @@ public sealed class AuthorizationTests : IDisposable
         Assert.Equal("Alice Smith", order.FullName); // trimmed
         Assert.Equal("Cairo", order.City);
         Assert.Null(order.BuildingApartmentDetails); // blank optional value stored as null
+        Assert.Equal(1, Assert.Single(order.Items).Quantity); // from the cart, not the tampered request
+        var cartAfter = await alice.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/cart");
+        Assert.Equal(0, cartAfter.GetProperty("itemCount").GetInt32()); // the cart became the order
 
         Assert.Equal(HttpStatusCode.OK, (await alice.GetAsync($"/api/orders/{order.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await bob.GetAsync($"/api/orders/{order.Id}")).StatusCode);
@@ -174,9 +179,9 @@ public sealed class AuthorizationTests : IDisposable
         await _factory.CreateUserAsync("carol@example.com", AppRoles.Customer);
         var admin = await _factory.SignInAsync("admin@example.com");
         var carol = await _factory.SignInAsync("carol@example.com");
+        (await carol.PostAsJsonAsync("/api/cart/items", new { productId, quantity = 2 })).EnsureSuccessStatusCode();
         var placed = await carol.PostAsJsonAsync("/api/checkout", new
         {
-            items = new[] { new { productId, quantity = 2 } },
             address = new { fullName = "Carol C", phoneNumber = "+201000000001", country = "Egypt", city = "Giza", streetAddress = "2 Pyramid Rd" },
             paymentMethod = "CashOnDelivery",
         });

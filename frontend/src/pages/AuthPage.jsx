@@ -3,6 +3,7 @@ import { apiRequest } from '../api'
 import FormField from '../components/FormField'
 import { Alert } from '../components/ui/Feedback'
 import Icon from '../components/ui/Icon'
+import { useToast } from '../components/ui/Toast'
 import { STORE_NAME } from '../config'
 import { Link, useRouter } from '../router'
 import { useStore } from '../store'
@@ -28,6 +29,7 @@ function safeRedirect(search, isAdmin) {
 
 function AuthPage({ mode }) {
   const { signIn } = useStore()
+  const toast = useToast()
   const { search, navigate } = useRouter()
   const isLogin = mode === 'login'
   const expired = new URLSearchParams(search).get('expired') === '1'
@@ -56,6 +58,8 @@ function AuthPage({ mode }) {
       const data = await apiRequest(`/api/auth/${isLogin ? 'login' : 'register'}`, { method: 'POST', body })
 
       signIn(data)
+      // The server merged this browser's guest cart into the account and reports any adjustments.
+      data.cartNotices?.forEach((notice) => toast.info(notice))
       navigate(safeRedirect(search, data.roles?.includes('Admin')), { replace: true })
     } catch (error) {
       setStatus(applyServerError(error))

@@ -26,7 +26,7 @@ public sealed class CheckoutServiceTests : SqliteTestBase
         await using var context = CreateContext();
         var (user, product) = await SeedAsync(context, TestData.Product("Lamp", price: 1000m, stock: 5, discountPercent: 25m));
 
-        var order = await CreateService(context).PlaceOrderAsync(user.Id, new CheckoutRequest(
+        var order = await CreateService(context).PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 2)], Address, PaymentMethod.CashOnDelivery));
 
         Assert.Equal(OrderStatus.Confirmed, order.OrderStatus);
@@ -47,7 +47,7 @@ public sealed class CheckoutServiceTests : SqliteTestBase
         await using var context = CreateContext();
         var (user, product) = await SeedAsync(context, TestData.Product("Chair", price: 3000m, stock: 2));
 
-        var order = await CreateService(context).PlaceOrderAsync(user.Id, new CheckoutRequest(
+        var order = await CreateService(context).PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 1)], Address, PaymentMethod.CashOnDelivery));
 
         Assert.Equal(0m, order.DeliveryFee);
@@ -60,7 +60,7 @@ public sealed class CheckoutServiceTests : SqliteTestBase
         await using var context = CreateContext();
         var (user, product) = await SeedAsync(context, TestData.Product("Sold Out", stock: 0));
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService(context).PlaceOrderAsync(user.Id, new CheckoutRequest(
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService(context).PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 1)], Address, PaymentMethod.CashOnDelivery)));
 
         Assert.False(await context.Orders.AnyAsync());
@@ -72,7 +72,7 @@ public sealed class CheckoutServiceTests : SqliteTestBase
         await using var context = CreateContext();
         var (user, product) = await SeedAsync(context, TestData.Product("Plain", stock: 2));
 
-        var order = await CreateService(context).PlaceOrderAsync(user.Id, new CheckoutRequest(
+        var order = await CreateService(context).PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 1)], Address with { BuildingApartmentDetails = "   " }, PaymentMethod.CashOnDelivery));
 
         Assert.Null(order.BuildingApartmentDetails);
@@ -86,7 +86,7 @@ public sealed class CheckoutServiceTests : SqliteTestBase
         await using var context = CreateContext();
         var (user, product) = await SeedAsync(context, TestData.Product("Camera", price: 200m, stock: 5));
 
-        var order = await CreateService(context).PlaceOrderAsync(user.Id, new CheckoutRequest(
+        var order = await CreateService(context).PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 2)], Address, PaymentMethod.MockCard, Card(GoodCard)));
 
         Assert.Equal(OrderStatus.Confirmed, order.OrderStatus);
@@ -103,7 +103,7 @@ public sealed class CheckoutServiceTests : SqliteTestBase
         await using var context = CreateContext();
         var (user, product) = await SeedAsync(context, TestData.Product("Camera", price: 200m, stock: 5));
 
-        var order = await CreateService(context).PlaceOrderAsync(user.Id, new CheckoutRequest(
+        var order = await CreateService(context).PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 2)], Address, PaymentMethod.MockCard, Card(NoFundsCard)));
 
         Assert.Equal(OrderStatus.Pending, order.OrderStatus);
@@ -119,7 +119,7 @@ public sealed class CheckoutServiceTests : SqliteTestBase
         await using var context = CreateContext();
         var (user, product) = await SeedAsync(context, TestData.Product("Camera", price: 200m, stock: 5));
         var service = CreateService(context);
-        var placed = await service.PlaceOrderAsync(user.Id, new CheckoutRequest(
+        var placed = await service.PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 2)], Address, PaymentMethod.MockCard, Card(DeclinedCard)));
 
         var paid = await service.PayAsync(user.Id, placed.Id, Card(GoodCard));
@@ -135,7 +135,7 @@ public sealed class CheckoutServiceTests : SqliteTestBase
         await using var context = CreateContext();
         var (user, product) = await SeedAsync(context, TestData.Product("Camera", price: 200m, stock: 5));
         var service = CreateService(context);
-        var placed = await service.PlaceOrderAsync(user.Id, new CheckoutRequest(
+        var placed = await service.PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 1)], Address, PaymentMethod.MockCard, Card(GoodCard)));
 
         var error = await Assert.ThrowsAsync<BusinessRuleException>(() => service.PayAsync(user.Id, placed.Id, Card(GoodCard)));
@@ -165,7 +165,7 @@ public sealed class CheckoutServiceTests : SqliteTestBase
         await using var context = CreateContext();
         var (user, product) = await SeedAsync(context, TestData.Product("Last One", price: 200m, stock: 1));
         var service = CreateService(context);
-        var placed = await service.PlaceOrderAsync(user.Id, new CheckoutRequest(
+        var placed = await service.PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 1)], Address, PaymentMethod.MockCard, Card(DeclinedCard)));
         await context.Products.Where(p => p.Id == product.Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.StockQuantity, 0));
 
@@ -181,7 +181,7 @@ public sealed class CheckoutServiceTests : SqliteTestBase
         await using var context = CreateContext();
         var (user, product) = await SeedAsync(context, TestData.Product("Camera", stock: 5));
 
-        var error = await Assert.ThrowsAsync<RequestValidationException>(() => CreateService(context).PlaceOrderAsync(user.Id, new CheckoutRequest(
+        var error = await Assert.ThrowsAsync<RequestValidationException>(() => CreateService(context).PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 1)], Address, PaymentMethod.MockCard, Card("4242 4242 4242 4241"))));
 
         Assert.True(error.Errors.ContainsKey("Card.Number"));
@@ -197,18 +197,13 @@ public sealed class CheckoutServiceTests : SqliteTestBase
         context.Users.Add(stranger);
         await context.SaveChangesAsync();
         var service = CreateService(context);
-        var placed = await service.PlaceOrderAsync(owner.Id, new CheckoutRequest(
+        var placed = await service.PlaceWithCartAsync(context, owner.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 1)], Address, PaymentMethod.MockCard, Card(DeclinedCard)));
 
         await Assert.ThrowsAsync<NotFoundException>(() => service.PayAsync(stranger.Id, placed.Id, Card(GoodCard)));
     }
 
-    private static CheckoutService CreateService(ECommerceDbContext context) =>
-        new(context,
-            new OrderPricingService(context, TestData.Delivery()),
-            new MockPaymentGateway(),
-            new OrderService(context),
-            Options.Create(new PaymentOptions { MockGatewayEnabled = true }));
+    private static CheckoutService CreateService(ECommerceDbContext context) => TestCheckout.CreateService(context);
 
     private static async Task<(ApplicationUser User, Product Product)> SeedAsync(ECommerceDbContext context, Product product)
     {

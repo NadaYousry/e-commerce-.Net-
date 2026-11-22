@@ -1,13 +1,14 @@
 using ECommerce.Api.Entities;
 using ECommerce.Api.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace ECommerce.Api.Tests;
 
 public sealed class AuthServiceTests : IdentityTestBase
 {
-    private AuthService Service => new(UserManager, CreateTokenService(), Db);
+    private AuthService Service => new(UserManager, CreateTokenService(), Db, TestCheckout.CartService(Db), NullLogger<AuthService>.Instance);
 
     [Fact]
     public async Task RegisterAsync_CreatesCustomerAndReturnsToken()

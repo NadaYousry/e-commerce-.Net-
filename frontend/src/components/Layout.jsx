@@ -13,8 +13,8 @@ function Layout({ children }) {
     return isActive ? 'nav-link active' : 'nav-link'
   }
 
-  function handleLogout() {
-    logout()
+  async function handleLogout() {
+    await logout()
     navigate('/')
   }
 

@@ -1,7 +1,9 @@
+using ECommerce.Api.Domain;
 using ECommerce.Api.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace ECommerce.Api.Data;
 
@@ -16,6 +18,8 @@ public sealed class ECommerceDbContext(
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<OrderStatusHistory> OrderStatusHistory => Set<OrderStatusHistory>();
+    public DbSet<Cart> Carts => Set<Cart>();
+    public DbSet<CartItem> CartItems => Set<CartItem>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -137,6 +141,39 @@ public sealed class ECommerceDbContext(
                 .HasForeignKey(history => history.OrderId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(history => history.OrderId);
+        });
+
+        builder.Entity<Cart>(entity =>
+        {
+            entity.ToTable(table => table.HasCheckConstraint(
+                "CK_Carts_ExactlyOneOwner",
+                "(\"UserId\" IS NULL) <> (\"GuestTokenHash\" IS NULL)"));
+            entity.Property(cart => cart.GuestTokenHash).HasMaxLength(64);
+            // SQLite can't compare DateTimeOffset values stored as text. Stored as a 64-bit number instead,
+            // so the cleanup job can run "UpdatedAtUtc < cutoff" in SQL.
+            entity.Property(cart => cart.UpdatedAtUtc).HasConversion(new DateTimeOffsetToBinaryConverter());
+            entity.HasIndex(cart => cart.UserId).IsUnique().HasFilter("\"UserId\" IS NOT NULL");
+            entity.HasIndex(cart => cart.GuestTokenHash).IsUnique().HasFilter("\"GuestTokenHash\" IS NOT NULL");
+            entity.HasIndex(cart => cart.UpdatedAtUtc);
+            entity.HasOne(cart => cart.User)
+                .WithMany()
+                .HasForeignKey(cart => cart.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<CartItem>(entity =>
+        {
+            entity.HasOne(item => item.Cart)
+                .WithMany(cart => cart.Items)
+                .HasForeignKey(item => item.CartId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // Deleting a product (only possible if it was never ordered) also removes it from carts.
+            entity.HasOne(item => item.Product)
+                .WithMany()
+                .HasForeignKey(item => item.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
+            // One row per product per cart: adding the same product again increases the quantity.
+            entity.HasIndex(item => new { item.CartId, item.ProductId }).IsUnique();
         });
     }
 }

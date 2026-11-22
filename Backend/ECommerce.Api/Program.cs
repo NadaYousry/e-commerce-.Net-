@@ -1,5 +1,7 @@
 using ECommerce.Api.Data;
 using ECommerce.Api.Entities;
+using ECommerce.Api.Features.Carts;
+using ECommerce.Api.Infrastructure.BackgroundJobs;
 using ECommerce.Api.OpenApi;
 using ECommerce.Api.Seeding;
 using ECommerce.Api.Services;
@@ -39,6 +41,20 @@ builder.Services.AddScoped<IProductImageService, ProductImageService>();
 builder.Services.AddScoped<IOrderPricingService, OrderPricingService>();
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
+
+// The clock as a service, so tests can control "now" (cart and upload expiry).
+builder.Services.AddSingleton(TimeProvider.System);
+
+// Database-backed cart for guests (cookie) and customers (token).
+builder.Services.Configure<CartOptions>(builder.Configuration.GetSection("Cart"));
+builder.Services.AddScoped<ICartService, CartService>();
+builder.Services.AddSingleton<GuestCartCookie>();
+builder.Services.AddSingleton<CartOwnerResolver>();
+
+// Periodic housekeeping (see MaintenanceWorker). Each task is a small class registered here.
+builder.Services.Configure<MaintenanceOptions>(builder.Configuration.GetSection("Maintenance"));
+builder.Services.AddHostedService<MaintenanceWorker>();
+builder.Services.AddScoped<IMaintenanceTask, GuestCartCleanupTask>();
 
 // Swappable business rules / integrations: change the class here to change the behaviour app-wide.
 builder.Services.Configure<DeliveryOptions>(builder.Configuration.GetSection("Delivery"));
@@ -117,7 +133,10 @@ builder.Services.AddCors(options =>
     {
         policy.WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? ["http://localhost:5173"])
             .AllowAnyHeader()
-            .AllowAnyMethod();
+            .AllowAnyMethod()
+            // Lets the browser send the guest cart cookie with cross-origin API calls. This is only allowed
+            // together with an explicit list of origins (never "*"), which is what WithOrigins sets.
+            .AllowCredentials();
     });
 });
 

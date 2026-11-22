@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using System.ComponentModel.DataAnnotations;
 using ECommerce.Api.Data;
 using ECommerce.Api.Entities;
+using ECommerce.Api.Features.Carts;
 using Microsoft.AspNetCore.Identity;
 
 namespace ECommerce.Api.Services;
@@ -36,22 +37,39 @@ public sealed record LoginRequest
     public string Password { get; set; } = string.Empty;
 }
 
-public sealed record AuthResponse(string Token, string Email, string DisplayName, IReadOnlyCollection<string> Roles);
+/// <param name="CartNotices">What changed while the guest cart was merged into the account's cart (e.g. a sold-out item).</param>
+public sealed record AuthResponse(
+    string Token,
+    string Email,
+    string DisplayName,
+    IReadOnlyCollection<string> Roles,
+    IReadOnlyList<string>? CartNotices = null);
 
 public interface IAuthService
 {
-    Task<AuthResponse?> RegisterAsync(RegisterRequest request);
-    Task<AuthResponse?> LoginAsync(LoginRequest request);
+    /// <param name="guestCartTokenHash">The browser's guest cart, if any. Its items move into the new account's cart.</param>
+    Task<AuthResponse?> RegisterAsync(RegisterRequest request, string? guestCartTokenHash = null);
+
+    /// <param name="guestCartTokenHash">The browser's guest cart, if any. It is merged into the customer's cart.</param>
+    Task<AuthResponse?> LoginAsync(LoginRequest request, string? guestCartTokenHash = null);
+
+    /// <summary>
+    /// JWTs are stateless, so signing out is mostly the browser forgetting its token. The server's part is the
+    /// cart: it moves to the browser's guest token so the products stay in the cart after sign-out.
+    /// </summary>
+    Task LogoutAsync(Guid userId, string guestCartTokenHash);
 }
 
 public sealed class AuthService(
     UserManager<ApplicationUser> userManager,
     IJwtTokenService jwtTokenService,
-    ECommerceDbContext dbContext) : IAuthService
+    ECommerceDbContext dbContext,
+    ICartService cartService,
+    ILogger<AuthService> logger) : IAuthService
 {
     // Public sign-up always creates a Customer. The request has no role field, so a role can't be over-posted;
     // only admins can create users with other roles (AdminUsersController).
-    public async Task<AuthResponse?> RegisterAsync(RegisterRequest request)
+    public async Task<AuthResponse?> RegisterAsync(RegisterRequest request, string? guestCartTokenHash = null)
     {
         if (string.IsNullOrWhiteSpace(request.DisplayName) ||
             string.IsNullOrWhiteSpace(request.Email) ||
@@ -92,10 +110,13 @@ public sealed class AuthService(
         }
 
         await transaction.CommitAsync();
-        return await CreateResponseAsync(user);
+
+        // A visitor who shopped first and then registered keeps the cart they built.
+        var notices = await MergeGuestCartAsync(guestCartTokenHash, user.Id);
+        return await CreateResponseAsync(user, notices);
     }
 
-    public async Task<AuthResponse?> LoginAsync(LoginRequest request)
+    public async Task<AuthResponse?> LoginAsync(LoginRequest request, string? guestCartTokenHash = null)
     {
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
         {
@@ -120,13 +141,42 @@ public sealed class AuthService(
             throw new ForbiddenException("This account has been deactivated. Please contact the store for help.");
         }
 
-        return await CreateResponseAsync(user);
+        // Only customers have carts. An admin signing in leaves the guest cart with the browser.
+        var notices = await userManager.IsInRoleAsync(user, AppRoles.Customer)
+            ? await MergeGuestCartAsync(guestCartTokenHash, user.Id)
+            : null;
+        return await CreateResponseAsync(user, notices);
     }
 
-    private async Task<AuthResponse> CreateResponseAsync(ApplicationUser user)
+    public Task LogoutAsync(Guid userId, string guestCartTokenHash) =>
+        cartService.MoveUserCartToGuestAsync(userId, guestCartTokenHash);
+
+    /// <summary>
+    /// The sign-in itself already succeeded. If merging the cart fails (a database hiccup), the user still
+    /// gets signed in: the guest cart stays untouched on its cookie and is merged at the next sign-in.
+    /// </summary>
+    private async Task<IReadOnlyList<string>?> MergeGuestCartAsync(string? guestCartTokenHash, Guid userId)
+    {
+        if (guestCartTokenHash is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await cartService.MergeGuestCartIntoUserCartAsync(guestCartTokenHash, userId);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Could not merge the guest cart into the cart of user {UserId}.", userId);
+            return null;
+        }
+    }
+
+    private async Task<AuthResponse> CreateResponseAsync(ApplicationUser user, IReadOnlyList<string>? cartNotices = null)
     {
         var roles = (await userManager.GetRolesAsync(user)).ToList();
         var token = jwtTokenService.GenerateToken(user, roles);
-        return new AuthResponse(token, user.Email!, user.DisplayName, roles);
+        return new AuthResponse(token, user.Email!, user.DisplayName, roles, cartNotices is { Count: > 0 } ? cartNotices : null);
     }
 }

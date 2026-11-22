@@ -1,8 +1,19 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { onUnauthorized } from './api'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { apiRequest, onUnauthorized } from './api'
 import { useRouter } from './router'
 
 const StoreContext = createContext(null)
+
+const EMPTY_CART = {
+  lines: [],
+  itemCount: 0,
+  subtotal: 0,
+  discountTotal: 0,
+  deliveryFee: 0,
+  total: 0,
+  hasIssues: false,
+  notices: [],
+}
 
 function readJson(key, fallback) {
   try {
@@ -41,34 +52,105 @@ function persist(key, value) {
   }
 }
 
+// Earlier versions kept the cart in localStorage. Its items are sent to the server cart once, then forgotten.
+// Kept in a module variable so React's StrictMode (which runs effects twice in development) imports only once.
+let legacyCartImport = null
+function importLegacyCartOnce(token) {
+  legacyCartImport ??= (async () => {
+    const legacy = readJson('cart', [])
+    localStorage.removeItem('cart')
+    for (const item of Array.isArray(legacy) ? legacy : []) {
+      await apiRequest('/api/cart/items', { method: 'POST', token, body: { productId: item.productId, quantity: item.quantity } })
+        .catch(() => {}) // a product that's gone or sold out is simply skipped
+    }
+  })()
+  return legacyCartImport
+}
+
 export function StoreProvider({ children }) {
   const { navigate } = useRouter()
-  const [cart, setCart] = useState(() => readJson('cart', []))
   const [session, setSession] = useState(readSession)
   const { token, user } = session
+  // The cart lives in the database. This is the last copy the API sent: null until the first load.
+  const [cart, setCart] = useState(null)
+  const [cartError, setCartError] = useState('')
 
-  useEffect(() => {
-    persist('cart', cart.length ? cart : null)
-  }, [cart])
+  // UI hints only; the API enforces roles on every endpoint.
+  const isAdmin = Boolean(user?.roles?.includes('Admin'))
+  const isCustomer = Boolean(user?.roles?.includes('Customer'))
 
   useEffect(() => {
     persist('token', token)
     persist('user', user)
   }, [token, user])
 
-  // Clears everything tied to the signed-in user: token, profile and cart.
-  const logout = useCallback(() => {
-    setSession({ token: '', user: null })
-    setCart([])
-  }, [])
+  const fetchCart = useCallback(() => apiRequest('/api/cart', { token }), [token])
 
+  // Load the cart whenever the identity changes: on start, after sign-in (the server has merged the
+  // guest cart into the account) and after sign-out (the cart now belongs to this browser's guest cookie).
+  useEffect(() => {
+    if (isAdmin) {
+      return undefined // admins don't shop, so they have no cart (see shownCart below)
+    }
+
+    let ignore = false
+    importLegacyCartOnce(token)
+      .then(fetchCart)
+      .then((data) => {
+        if (!ignore) {
+          setCart(data)
+          setCartError('')
+        }
+      })
+      .catch((error) => !ignore && setCartError(error.message))
+    return () => {
+      ignore = true
+    }
+  }, [token, isAdmin, fetchCart])
+
+  const refreshCart = useCallback(async () => {
+    try {
+      setCart(await fetchCart())
+      setCartError('')
+    } catch (error) {
+      setCartError(error.message)
+    }
+  }, [fetchCart])
+
+  // Every cart change goes to the API, which answers with the whole updated, re-priced cart.
+  const changeCart = useCallback(async (path, options) => {
+    const data = await apiRequest(path, { ...options, token })
+    setCart(data)
+    return data
+  }, [token])
+
+  const addToCart = useCallback((product, quantity = 1) =>
+    changeCart('/api/cart/items', { method: 'POST', body: { productId: product.id, quantity } }), [changeCart])
+
+  const setQuantity = useCallback((productId, quantity) =>
+    changeCart(`/api/cart/items/${productId}`, { method: 'PUT', body: { quantity } }), [changeCart])
+
+  const removeFromCart = useCallback((productId) =>
+    changeCart(`/api/cart/items/${productId}`, { method: 'DELETE' }), [changeCart])
+
+  // Signing out: the server moves the account's cart to this browser's guest cookie, so it stays visible.
+  // The token is dropped even if that call fails (e.g. offline).
+  const logout = useCallback(async () => {
+    if (token) {
+      await apiRequest('/api/auth/logout', { method: 'POST', token }).catch(() => {})
+    }
+    setSession({ token: '', user: null })
+  }, [token])
+
+  // The token was rejected (expired, deactivated, role changed). It can't be used to sign out on the server,
+  // so the cart stays with the account and comes back at the next sign-in.
   const endSession = useCallback(() => {
-    logout()
+    setSession({ token: '', user: null })
     const here = window.location.pathname + window.location.search
     navigate(`/login?expired=1&redirect=${encodeURIComponent(here)}`, { replace: true })
-  }, [logout, navigate])
+  }, [navigate])
 
-  // Any 401 on an authenticated request (expired, deactivated, role changed) ends the session.
+  // Any 401 on an authenticated request ends the session.
   useEffect(() => onUnauthorized(endSession), [endSession])
 
   // Also sign out when the token's lifetime runs out while the app is open.
@@ -80,76 +162,6 @@ export function StoreProvider({ children }) {
     return () => clearTimeout(timer)
   }, [token, endSession])
 
-  // The cart keeps a snapshot of name/price/image for display. The backend re-prices everything
-  // (POST /api/cart/quote and checkout), so these values are never trusted for totals.
-  // Returns the quantity actually in the cart, which is capped at the known stock.
-  function addToCart(product, quantity = 1) {
-    if (!product.isInStock) {
-      return 0
-    }
-
-    const existing = cart.find((item) => item.productId === product.id)
-    const nextQuantity = Math.min((existing?.quantity ?? 0) + quantity, product.stockQuantity)
-
-    setCart((current) => {
-      const snapshot = {
-        productId: product.id,
-        productName: product.name,
-        quantity: nextQuantity,
-        price: product.finalPrice,
-        originalPrice: product.price,
-        imageUrl: product.primaryImageUrl,
-        maxQuantity: product.stockQuantity,
-      }
-      return current.some((item) => item.productId === product.id)
-        ? current.map((item) => (item.productId === product.id ? snapshot : item))
-        : [...current, snapshot]
-    })
-
-    return nextQuantity
-  }
-
-  function changeQuantity(productId, delta) {
-    setCart((current) =>
-      current
-        .map((item) => {
-          if (item.productId !== productId) {
-            return item
-          }
-          const max = item.maxQuantity ?? Infinity
-          return { ...item, quantity: Math.min(max, Math.max(0, item.quantity + delta)) }
-        })
-        .filter((item) => item.quantity > 0),
-    )
-  }
-
-  // Refreshes the display snapshot from a backend quote (current names, prices, stock, images).
-  const syncCartWithQuote = useCallback((lines) => {
-    const byId = new Map(lines.map((line) => [line.productId, line]))
-    setCart((current) => current.map((item) => {
-      const line = byId.get(item.productId)
-      if (!line || line.issue === 'Unavailable') {
-        return item
-      }
-      return {
-        ...item,
-        productName: line.productName,
-        price: line.finalUnitPrice,
-        originalPrice: line.unitPrice,
-        imageUrl: line.imageUrl,
-        maxQuantity: line.availableStock,
-      }
-    }))
-  }, [])
-
-  function removeFromCart(productId) {
-    setCart((current) => current.filter((item) => item.productId !== productId))
-  }
-
-  function clearCart() {
-    setCart([])
-  }
-
   function signIn(data) {
     setSession({
       token: data.token,
@@ -157,33 +169,21 @@ export function StoreProvider({ children }) {
     })
   }
 
-  const subtotal = useMemo(
-    () => cart.reduce((sum, item) => sum + item.price * item.quantity, 0),
-    [cart],
-  )
-
-  const itemCount = useMemo(
-    () => cart.reduce((sum, item) => sum + item.quantity, 0),
-    [cart],
-  )
-
-  // UI hints only; the API enforces roles on every endpoint.
-  const isAdmin = Boolean(user?.roles?.includes('Admin'))
-  const isCustomer = Boolean(user?.roles?.includes('Customer'))
+  const shownCart = isAdmin ? EMPTY_CART : cart
 
   const value = {
-    cart,
     token,
     user,
     isAdmin,
     isCustomer,
-    subtotal,
-    itemCount,
+    cart: shownCart,
+    cartLines: shownCart?.lines ?? [],
+    cartError,
+    itemCount: shownCart?.itemCount ?? 0,
+    refreshCart,
     addToCart,
-    changeQuantity,
-    syncCartWithQuote,
+    setQuantity,
     removeFromCart,
-    clearCart,
     signIn,
     logout,
   }

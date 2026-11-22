@@ -61,6 +61,8 @@ export async function apiRequest(path, { token, body, ...options } = {}) {
 
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
+    // Sends and stores the API's cookies (the HttpOnly guest cart cookie) even though the API is on another port.
+    credentials: 'include',
     headers,
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   })

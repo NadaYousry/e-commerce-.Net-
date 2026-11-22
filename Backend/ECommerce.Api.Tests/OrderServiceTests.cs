@@ -48,7 +48,7 @@ public sealed class OrderServiceTests : SqliteTestBase
         await using var context = CreateContext();
         var (user, product) = await SeedAsync(context, stock: 5);
         var checkout = CreateCheckout(context);
-        var placed = await checkout.PlaceOrderAsync(user.Id, new CheckoutRequest(
+        var placed = await checkout.PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 1)], Address, PaymentMethod.MockCard,
             new CardDetailsRequest { Number = "4000000000000002", ExpiryMonth = 1, ExpiryYear = DateTime.UtcNow.Year + 1, Cvc = "123", HolderName = "X Y" }));
 
@@ -61,7 +61,7 @@ public sealed class OrderServiceTests : SqliteTestBase
     {
         await using var context = CreateContext();
         var (user, product) = await SeedAsync(context, stock: 5);
-        var placed = await CreateCheckout(context).PlaceOrderAsync(user.Id, new CheckoutRequest(
+        var placed = await CreateCheckout(context).PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 2)], Address, PaymentMethod.MockCard,
             new CardDetailsRequest { Number = "4242424242424242", ExpiryMonth = 1, ExpiryYear = DateTime.UtcNow.Year + 1, Cvc = "123", HolderName = "X Y" }));
         Assert.Equal(3, await CheckoutServiceTests.StockOf(context, product.Id));
@@ -78,7 +78,7 @@ public sealed class OrderServiceTests : SqliteTestBase
     {
         await using var context = CreateContext();
         var (user, product) = await SeedAsync(context, stock: 5);
-        var placed = await CreateCheckout(context).PlaceOrderAsync(user.Id, new CheckoutRequest(
+        var placed = await CreateCheckout(context).PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 2)], Address, PaymentMethod.MockCard,
             new CardDetailsRequest { Number = "4000000000000002", ExpiryMonth = 1, ExpiryYear = DateTime.UtcNow.Year + 1, Cvc = "123", HolderName = "X Y" }));
 
@@ -128,14 +128,12 @@ public sealed class OrderServiceTests : SqliteTestBase
         Assert.Single(await service.ListForAdminAsync(null, "order user"));
     }
 
-    private static CheckoutService CreateCheckout(ECommerceDbContext context) =>
-        new(context, new OrderPricingService(context, TestData.Delivery()), new MockPaymentGateway(), new OrderService(context),
-            Options.Create(new PaymentOptions { MockGatewayEnabled = true }));
+    private static CheckoutService CreateCheckout(ECommerceDbContext context) => TestCheckout.CreateService(context);
 
     private static async Task<(Guid UserId, int OrderId, int ProductId)> PlaceCodOrderAsync(ECommerceDbContext context)
     {
         var (user, product) = await SeedAsync(context, stock: 5);
-        var order = await CreateCheckout(context).PlaceOrderAsync(user.Id, new CheckoutRequest(
+        var order = await CreateCheckout(context).PlaceWithCartAsync(context, user.Id, new CartCheckout(
             [new CheckoutLineRequest(product.Id, 1)], Address, PaymentMethod.CashOnDelivery));
         return (user.Id, order.Id, product.Id);
     }

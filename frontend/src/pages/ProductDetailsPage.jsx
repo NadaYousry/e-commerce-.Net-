@@ -25,10 +25,11 @@ function ProductDetailsSkeleton() {
 }
 
 function ProductDetailsPage({ productId }) {
-  const { addToCart, cart } = useStore()
+  const { addToCart, cartLines } = useStore()
   const toast = useToast()
   const { data: product, error, reload } = useApiQuery(`/api/products/${productId}`)
   const [quantity, setQuantity] = useState(1)
+  const [adding, setAdding] = useState(false)
 
   const backLink = <Link to="/" className="back-link"><Icon name="arrowLeft" size={16} /> Back to shop</Link>
 
@@ -49,15 +50,28 @@ function ProductDetailsPage({ productId }) {
     return <div className="page">{backLink}<ProductDetailsSkeleton /></div>
   }
 
-  const inCart = cart.find((item) => item.productId === product.id)?.quantity ?? 0
+  const inCart = cartLines.find((line) => line.productId === product.id)?.quantity ?? 0
   const canAdd = Math.max(0, product.stockQuantity - inCart)
   const outOfStock = !product.isInStock
   const lowStock = !outOfStock && product.stockQuantity <= 5
 
-  function handleAdd() {
-    addToCart(product, quantity)
-    toast.success(`${quantity} × ${product.name} added to your cart.`)
-    setQuantity(1)
+  async function handleAdd() {
+    setAdding(true)
+    try {
+      const updated = await addToCart(product, quantity)
+      // The server caps the quantity at the stock and says so in a notice.
+      if (updated.notices.length > 0) {
+        updated.notices.forEach((notice) => toast.info(notice))
+      } else {
+        toast.success(`${quantity} × ${product.name} added to your cart.`)
+      }
+      setQuantity(1)
+    } catch (error) {
+      toast.error(error.message)
+      reload()
+    } finally {
+      setAdding(false)
+    }
   }
 
   return (
@@ -100,8 +114,9 @@ function ProductDetailsPage({ productId }) {
                   <Icon name="plus" size={16} />
                 </button>
               </div>
-              <button type="button" className="btn btn-lg" onClick={handleAdd} disabled={canAdd === 0}>
-                <Icon name="bag" size={18} /> {canAdd === 0 ? 'All stock is in your cart' : 'Add to cart'}
+              <button type="button" className="btn btn-lg" onClick={handleAdd} disabled={canAdd === 0 || adding}>
+                {adding ? <span className="spinner" aria-hidden="true" /> : <Icon name="bag" size={18} />}
+                {' '}{canAdd === 0 ? 'All stock is in your cart' : 'Add to cart'}
               </button>
             </div>
           )}

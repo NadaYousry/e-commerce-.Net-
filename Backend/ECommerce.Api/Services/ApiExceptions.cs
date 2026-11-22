@@ -12,6 +12,9 @@ public sealed class BusinessRuleException(string message) : Exception(message);
 /// <summary>The caller is known but not allowed to do this (e.g. a deactivated account signing in). Returned as 403.</summary>
 public sealed class ForbiddenException(string message) : Exception(message);
 
+/// <summary>The request claims to be signed in, but its token is missing, expired or revoked. Returned as 401.</summary>
+public sealed class UnauthenticatedException(string message) : Exception(message);
+
 /// <summary>
 /// Turns the exceptions above (and RequestValidationException) into ProblemDetails responses,
 /// so services can simply throw and controllers don't need try/catch blocks.
@@ -31,6 +34,7 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problemDetailsSer
             NotFoundException notFound => new ProblemDetails { Status = StatusCodes.Status404NotFound, Title = notFound.Message },
             BusinessRuleException rule => new ProblemDetails { Status = StatusCodes.Status409Conflict, Title = rule.Message },
             ForbiddenException forbidden => new ProblemDetails { Status = StatusCodes.Status403Forbidden, Title = forbidden.Message },
+            UnauthenticatedException unauthenticated => new ProblemDetails { Status = StatusCodes.Status401Unauthorized, Title = unauthenticated.Message },
             _ => null,
         };
 
