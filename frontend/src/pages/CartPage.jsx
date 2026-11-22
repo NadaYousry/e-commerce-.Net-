@@ -5,42 +5,14 @@ import Icon from '../components/ui/Icon'
 import Price from '../components/ui/Price'
 import ProductImage from '../components/ui/ProductImage'
 import { useToast } from '../components/ui/Toast'
+import { OrderTotals } from '../components/OrderParts'
 import { Link } from '../router'
 import { useStore } from '../store'
 import { useCartQuote } from '../useCartQuote'
 
-export function OrderSummary({ quote, loading, children }) {
-  if (!quote) {
-    return (
-      <div className="summary" aria-busy="true">
-        <Skeleton height={14} />
-        <Skeleton height={14} />
-        <Skeleton height={22} />
-      </div>
-    )
-  }
-
-  return (
-    <div className="summary" aria-busy={loading}>
-      <div className="summary-row"><span>Subtotal</span><span>{formatPrice(quote.subtotal)}</span></div>
-      {quote.discountTotal > 0 && (
-        <div className="summary-row is-discount"><span>Discounts</span><span>−{formatPrice(quote.discountTotal)}</span></div>
-      )}
-      {quote.deliveryFee !== undefined && (
-        <div className="summary-row">
-          <span>Delivery</span>
-          <span>{quote.deliveryFee === 0 ? 'Free' : formatPrice(quote.deliveryFee)}</span>
-        </div>
-      )}
-      {children}
-      <div className="summary-row is-total"><span>Total</span><span>{formatPrice(quote.total)}</span></div>
-    </div>
-  )
-}
-
 function CartPage() {
   const { cart, itemCount, changeQuantity, removeFromCart } = useStore()
-  const { quote, loading, error, reload } = useCartQuote()
+  const { quote, error, reload } = useCartQuote()
   const confirm = useConfirm()
   const toast = useToast()
 
@@ -133,7 +105,7 @@ function CartPage() {
                 Couldn’t refresh prices. <button type="button" className="link" onClick={reload}>Try again</button>
               </Alert>
             ) : (
-              <OrderSummary quote={quote} loading={loading} />
+              quote ? <OrderTotals totals={quote} /> : <div className="stack-sm"><Skeleton /><Skeleton /><Skeleton height={22} /></div>
             )}
             {quote?.hasIssues && (
               <Alert tone="warning">Some items can’t be ordered as they are. Update or remove them to continue.</Alert>
@@ -143,7 +115,10 @@ function CartPage() {
             ) : (
               <Link to="/checkout" className="btn btn-lg btn-block">Proceed to checkout <Icon name="arrowRight" size={18} /></Link>
             )}
-            <p className="subtle" style={{ fontSize: '0.82rem' }}>Delivery fees are calculated at checkout. Prices are confirmed when you place your order.</p>
+            {quote?.deliveryFee > 0 && quote.amountUntilFreeDelivery > 0 && !quote.hasIssues && (
+              <Alert>Add {formatPrice(quote.amountUntilFreeDelivery)} more to get free delivery.</Alert>
+            )}
+            <p className="subtle" style={{ fontSize: "0.82rem" }}>Prices and totals are confirmed by our server when you place your order.</p>
           </div>
         </aside>
       </div>

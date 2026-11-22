@@ -122,5 +122,86 @@ public sealed class AuthorizationTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    [Fact]
+    public async Task Customers_CannotSeeOrPayOrCancelEachOthersOrders()
+    {
+        var productId = await _factory.WithDbAsync(async db =>
+        {
+            var product = TestData.Product("Shared Lamp", price: 400m, stock: 10);
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
+            return product.Id;
+        });
+        await _factory.CreateUserAsync("alice@example.com", AppRoles.Customer);
+        await _factory.CreateUserAsync("bob@example.com", AppRoles.Customer);
+        var alice = await _factory.SignInAsync("alice@example.com");
+        var bob = await _factory.SignInAsync("bob@example.com");
+
+        var checkout = await alice.PostAsJsonAsync("/api/checkout", new
+        {
+            items = new[] { new { productId, quantity = 1 } },
+            address = new { fullName = "  Alice Smith ", phoneNumber = "+201000000000", country = "Egypt", city = " Cairo ", streetAddress = "1 Nile St", buildingApartmentDetails = " " },
+            paymentMethod = "CashOnDelivery",
+            // Attempted tampering: these fields don't exist on CheckoutRequest and are ignored.
+            total = 1,
+            deliveryFee = 0,
+        });
+        Assert.Equal(HttpStatusCode.Created, checkout.StatusCode);
+        var order = (await checkout.Content.ReadFromJsonAsync<OrderDetailsResponse>(Json))!;
+        Assert.Equal(475m, order.Total);            // 400 + 75 delivery, computed by the server
+        Assert.Equal("Alice Smith", order.FullName); // trimmed
+        Assert.Equal("Cairo", order.City);
+        Assert.Null(order.BuildingApartmentDetails); // blank optional value stored as null
+
+        Assert.Equal(HttpStatusCode.OK, (await alice.GetAsync($"/api/orders/{order.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.GetAsync($"/api/orders/{order.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await bob.PostAsync($"/api/orders/{order.Id}/cancel", null)).StatusCode);
+        var bobsOrders = await bob.GetFromJsonAsync<List<OrderSummaryResponse>>("/api/orders", Json);
+        Assert.Empty(bobsOrders!);
+    }
+
+    [Fact]
+    public async Task Admin_ManagesAllOrders_ButCustomersCannotUseAdminOrderApi()
+    {
+        var productId = await _factory.WithDbAsync(async db =>
+        {
+            var product = TestData.Product("Vase", price: 100m, stock: 10);
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
+            return product.Id;
+        });
+        await _factory.CreateUserAsync("admin@example.com", AppRoles.Admin);
+        await _factory.CreateUserAsync("carol@example.com", AppRoles.Customer);
+        var admin = await _factory.SignInAsync("admin@example.com");
+        var carol = await _factory.SignInAsync("carol@example.com");
+        var placed = await carol.PostAsJsonAsync("/api/checkout", new
+        {
+            items = new[] { new { productId, quantity = 2 } },
+            address = new { fullName = "Carol C", phoneNumber = "+201000000001", country = "Egypt", city = "Giza", streetAddress = "2 Pyramid Rd" },
+            paymentMethod = "CashOnDelivery",
+        });
+        var order = (await placed.Content.ReadFromJsonAsync<OrderDetailsResponse>(Json))!;
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await carol.GetAsync("/api/admin/orders")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await carol.PutAsJsonAsync($"/api/admin/orders/{order.Id}/status", new { status = "Delivered" })).StatusCode);
+
+        var list = await admin.GetFromJsonAsync<List<OrderSummaryResponse>>("/api/admin/orders", Json);
+        Assert.Contains(list!, item => item.Id == order.Id && item.Customer!.Email == "carol@example.com");
+        var updated = await admin.PutAsJsonAsync($"/api/admin/orders/{order.Id}/status", new { status = "Preparing" });
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        var invalid = await admin.PutAsJsonAsync($"/api/admin/orders/{order.Id}/status", new { status = "Delivered" });
+        Assert.Equal(HttpStatusCode.Conflict, invalid.StatusCode);
+
+        // The customer's tracker sees the admin's update.
+        var tracked = await carol.GetFromJsonAsync<OrderDetailsResponse>($"/api/orders/{order.Id}", Json);
+        Assert.Equal(OrderStatus.Preparing, tracked!.OrderStatus);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/admin/stats")).StatusCode);
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web)
+    {
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
+
     public void Dispose() => _factory.Dispose();
 }

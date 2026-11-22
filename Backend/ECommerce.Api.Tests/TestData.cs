@@ -65,6 +65,10 @@ public static class TestData
         return product;
     }
 
+    /// <summary>75 EGP delivery, free from 3000 EGP (the same values as appsettings.json).</summary>
+    public static FlatRateDeliveryFeeCalculator Delivery() =>
+        new(Microsoft.Extensions.Options.Options.Create(new DeliveryOptions { FlatFee = 75m, FreeDeliveryThreshold = 3000m }));
+
     public static ApplicationUser User(string email) => new()
     {
         DisplayName = email.Split('@')[0],

@@ -7,7 +7,7 @@ import { Alert, EmptyState, ErrorState, Skeleton } from '../components/ui/Feedba
 import Icon from '../components/ui/Icon'
 import Modal from '../components/ui/Modal'
 import { useToast } from '../components/ui/Toast'
-import { Link } from '../router'
+import { Link, useRouter } from '../router'
 import { useStore } from '../store'
 import { useApiQuery } from '../useApiQuery'
 import { useForm } from '../useForm'
@@ -69,7 +69,8 @@ function AdminUsers() {
   const toast = useToast()
   const [search, setSearch] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
-  const [roleFilter, setRoleFilter] = useState('')
+  const { search: locationSearch } = useRouter()
+  const [roleFilter, setRoleFilter] = useState(() => new URLSearchParams(locationSearch).get('role') ?? '')
   const [editing, setEditing] = useState(null)
 
   useEffect(() => {

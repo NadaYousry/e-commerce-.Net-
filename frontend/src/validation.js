@@ -185,5 +185,54 @@ export function validateCheckout(values) {
     city: checkText(values.city, 'City', { min: 2, max: 100 }),
     streetAddress: checkText(values.streetAddress, 'Street address', { min: 3, max: 200 }),
     buildingApartmentDetails: checkText(values.buildingApartmentDetails, 'Building / apartment', { max: 100, required: false }),
+    ...(values.paymentMethod === 'MockCard' ? validateCard(values) : {}),
+  })
+}
+
+// Same checksum the server (CardValidator) applies; real card numbers always pass it.
+function passesLuhn(digits) {
+  let sum = 0
+  let double = false
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let digit = Number(digits[i])
+    if (double) {
+      digit *= 2
+      if (digit > 9) digit -= 9
+    }
+    sum += digit
+    double = !double
+  }
+  return sum % 10 === 0
+}
+
+// Mirrors CardDetailsRequest / CardValidator in Backend/ECommerce.Api/Services/PaymentGateway.cs.
+export function validateCard(values) {
+  const digits = values.cardNumber.replace(/\D/g, '')
+  let cardNumber
+  if (!digits) {
+    cardNumber = 'Card number is required.'
+  } else if (digits.length < 12 || digits.length > 19 || !passesLuhn(digits)) {
+    cardNumber = 'Enter a valid card number.'
+  }
+
+  let cardExpiry
+  const match = values.cardExpiry.match(/^(\d{2})\/(\d{2})$/)
+  if (!values.cardExpiry) {
+    cardExpiry = 'Expiry date is required.'
+  } else if (!match || Number(match[1]) < 1 || Number(match[1]) > 12) {
+    cardExpiry = 'Use the format MM/YY.'
+  } else {
+    // Valid through the last day of the expiry month.
+    const endOfMonth = new Date(2000 + Number(match[2]), Number(match[1]), 1)
+    if (endOfMonth <= new Date()) {
+      cardExpiry = 'This card has expired.'
+    }
+  }
+
+  return compact({
+    cardNumber,
+    cardName: checkText(values.cardName, 'Name on card', { min: 2, max: 100 }),
+    cardExpiry,
+    cardCvc: /^\d{3,4}$/.test(values.cardCvc) ? undefined : 'Enter the 3 or 4 digit code.',
   })
 }

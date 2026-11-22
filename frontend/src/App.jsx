@@ -2,6 +2,9 @@ import { useEffect } from 'react'
 import Layout from './components/Layout'
 import { EmptyState, PageLoader } from './components/ui/Feedback'
 import AdminCategoriesPage from './pages/AdminCategoriesPage'
+import AdminOrderDetailsPage from './pages/AdminOrderDetailsPage'
+import AdminOrdersPage from './pages/AdminOrdersPage'
+import AdminOverviewPage from './pages/AdminOverviewPage'
 import AdminProductFormPage from './pages/AdminProductFormPage'
 import AdminProductsPage from './pages/AdminProductsPage'
 import AdminUserFormPage from './pages/AdminUserFormPage'
@@ -23,8 +26,16 @@ function renderAdminPage(pathname) {
     return <AdminProductFormPage key={editMatch[1]} productId={editMatch[1]} />
   }
 
+  const orderMatch = pathname.match(/^\/admin\/orders\/(\d+)\/?$/)
+  if (orderMatch) {
+    return <AdminOrderDetailsPage key={orderMatch[1]} orderId={orderMatch[1]} />
+  }
+
   switch (pathname.replace(/\/$/, '')) {
     case '/admin':
+      return <AdminOverviewPage />
+    case '/admin/orders':
+      return <AdminOrdersPage />
     case '/admin/products':
       return <AdminProductsPage />
     case '/admin/products/new':

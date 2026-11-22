@@ -6,72 +6,53 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ECommerce.Api.Controllers;
 
+// Shopping is for customers: admins (and any future non-customer role) get 403 here, not just a hidden button.
+// Every query below is scoped to the signed-in customer's id from the token.
 [ApiController]
 [Route("api")]
-// Shopping is for customers: admins (and any future non-customer role) get 403 here, not just a hidden button.
 [Authorize(Roles = AppRoles.Customer)]
-public sealed class CheckoutController(ICheckoutService checkoutService, IWebHostEnvironment environment) : ControllerBase
+public sealed class CheckoutController(ICheckoutService checkoutService, IOrderService orderService) : ControllerBase
 {
+    // Creates the order. For card payments the response may describe a FAILED payment (the order stays
+    // Pending and can be paid again with POST /api/orders/{id}/payments).
     [HttpPost("checkout")]
-    public async Task<ActionResult<CheckoutResult>> Checkout([FromBody] CheckoutRequest request)
+    public async Task<ActionResult<OrderDetailsResponse>> Checkout([FromBody] CheckoutRequest request)
     {
         if (!ModelState.IsValid)
         {
             return ValidationProblem(ModelState);
         }
 
-        if (request.PaymentMethod == PaymentMethod.MockCard && !environment.IsDevelopment())
-        {
-            ModelState.AddModelError(nameof(CheckoutRequest.PaymentMethod), "Mock card payments are only available in Development.");
-            return ValidationProblem(ModelState);
-        }
-
-        if (request.PaymentMethod == PaymentMethod.MockCard && request.MockCardSucceeded is null)
-        {
-            ModelState.AddModelError(nameof(CheckoutRequest.MockCardSucceeded), "Choose whether the mock card payment succeeds.");
-            return ValidationProblem(ModelState);
-        }
-
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!Guid.TryParse(userIdClaim, out var userId))
-        {
-            return Unauthorized();
-        }
-
-        // Business-rule failures (out of stock etc.) are thrown by the service and turned into
-        // ProblemDetails by ApiExceptionHandler.
-        var result = await checkoutService.CheckoutAsync(userId, request);
-        return CreatedAtAction(nameof(GetOrder), new { id = result.OrderId }, result);
+        var order = await checkoutService.PlaceOrderAsync(CurrentUserId(), request);
+        return CreatedAtAction(nameof(GetOrder), new { id = order.Id }, order);
     }
 
     [HttpGet("orders")]
-    public async Task<ActionResult<IReadOnlyCollection<OrderDetailsResponse>>> GetOrders()
-    {
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!Guid.TryParse(userIdClaim, out var userId))
-        {
-            return Unauthorized();
-        }
-
-        var orders = await checkoutService.GetOrdersForUserAsync(userId);
-        return Ok(orders);
-    }
+    public async Task<ActionResult<IReadOnlyList<OrderSummaryResponse>>> GetOrders() =>
+        Ok(await orderService.ListForCustomerAsync(CurrentUserId()));
 
     [HttpGet("orders/{id:int}")]
-    public async Task<ActionResult<OrderDetailsResponse>> GetOrder(int id)
+    public async Task<ActionResult<OrderDetailsResponse>> GetOrder(int id) =>
+        Ok(await orderService.GetForCustomerAsync(CurrentUserId(), id));
+
+    // Retry a failed card payment.
+    [HttpPost("orders/{id:int}/payments")]
+    public async Task<ActionResult<OrderDetailsResponse>> PayOrder(int id, [FromBody] PayOrderRequest request)
     {
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!Guid.TryParse(userIdClaim, out var userId))
+        if (!ModelState.IsValid)
         {
-            return Unauthorized();
+            return ValidationProblem(ModelState);
         }
 
-        var order = await checkoutService.GetOrderForUserAsync(userId, id);
-        if (order is null)
-        {
-            return NotFound();
-        }
-
-        return Ok(order);
+        return Ok(await checkoutService.PayAsync(CurrentUserId(), id, request.Card));
     }
+
+    [HttpPost("orders/{id:int}/cancel")]
+    public async Task<ActionResult<OrderDetailsResponse>> CancelOrder(int id) =>
+        Ok(await orderService.CancelByCustomerAsync(CurrentUserId(), id));
+
+    private Guid CurrentUserId() =>
+        Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+            ? id
+            : throw new ForbiddenException("Your session is invalid. Please sign in again.");
 }

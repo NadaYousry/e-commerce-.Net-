@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using ECommerce.Api.Data;
 using ECommerce.Api.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ECommerce.Api.Services;
 
@@ -30,6 +31,7 @@ public sealed record CheckoutLineRequest(
     [Range(1, 1000, ErrorMessage = "Quantity must be between 1 and 1000.")]
     int Quantity);
 
+// No prices or totals in here: the client only says WHAT it wants; the server decides what it costs.
 public sealed record CheckoutRequest(
     [Required(ErrorMessage = "Your cart is empty.")]
     [MinLength(1, ErrorMessage = "Your cart is empty.")]
@@ -38,65 +40,28 @@ public sealed record CheckoutRequest(
     CheckoutAddressRequest Address,
     [EnumDataType(typeof(PaymentMethod), ErrorMessage = "Choose a valid payment method.")]
     PaymentMethod PaymentMethod,
-    bool? MockCardSucceeded = null);
+    CardDetailsRequest? Card = null);
 
-public sealed record OrderItemSummary(
-    int ProductId,
-    string ProductName,
-    int Quantity,
-    decimal UnitPrice,
-    decimal LineTotal);
-
-public sealed record CheckoutResult(
-    int OrderId,
-    OrderStatus OrderStatus,
-    PaymentStatus PaymentStatus,
-    decimal Subtotal,
-    string CurrencyCode,
-    string FullName,
-    string PhoneNumber,
-    string Country,
-    string City,
-    string StreetAddress,
-    string? BuildingApartmentDetails,
-    PaymentMethod PaymentMethod,
-    IReadOnlyCollection<OrderItemSummary> Items);
-
-public sealed record OrderDetailsResponse(
-    int Id,
-    string OrderStatus,
-    string PaymentStatus,
-    decimal Subtotal,
-    string CurrencyCode,
-    string FullName,
-    string PhoneNumber,
-    string Country,
-    string City,
-    string StreetAddress,
-    string? BuildingApartmentDetails,
-    string PaymentMethod,
-    DateTimeOffset CreatedAtUtc,
-    IReadOnlyCollection<OrderItemSummary> Items);
+public sealed record PayOrderRequest([Required(ErrorMessage = "Enter your card details.")] CardDetailsRequest Card);
 
 public interface ICheckoutService
 {
-    Task<CheckoutResult> CheckoutAsync(Guid userId, CheckoutRequest request);
-    Task<OrderDetailsResponse?> GetOrderForUserAsync(Guid userId, int orderId);
-    Task<IReadOnlyCollection<OrderDetailsResponse>> GetOrdersForUserAsync(Guid userId);
+    Task<OrderDetailsResponse> PlaceOrderAsync(Guid userId, CheckoutRequest request);
+    Task<OrderDetailsResponse> PayAsync(Guid userId, int orderId, CardDetailsRequest card);
 }
 
-public sealed class CheckoutService(ECommerceDbContext dbContext, IOrderPricingService pricingService) : ICheckoutService
+public sealed class CheckoutService(
+    ECommerceDbContext dbContext,
+    IOrderPricingService pricingService,
+    IPaymentGateway paymentGateway,
+    IOrderService orderService,
+    IOptions<PaymentOptions> paymentOptions) : ICheckoutService
 {
-    public async Task<CheckoutResult> CheckoutAsync(Guid userId, CheckoutRequest request)
+    public async Task<OrderDetailsResponse> PlaceOrderAsync(Guid userId, CheckoutRequest request)
     {
         if (request.Items is null || request.Items.Count == 0)
         {
             throw new RequestValidationException("Items", "Your cart is empty.");
-        }
-
-        if (request.Items.Any(item => item.Quantity <= 0))
-        {
-            throw new RequestValidationException("Items", "Product quantities must be positive.");
         }
 
         if (request.Items.Select(item => item.ProductId).Distinct().Count() != request.Items.Count)
@@ -104,42 +69,33 @@ public sealed class CheckoutService(ECommerceDbContext dbContext, IOrderPricingS
             throw new RequestValidationException("Items", "Each product can only appear once in a checkout request.");
         }
 
-        if (request.PaymentMethod == PaymentMethod.MockCard && request.MockCardSucceeded is null)
+        string? cardNumber = null;
+        if (request.PaymentMethod == PaymentMethod.MockCard)
         {
-            throw new RequestValidationException(nameof(CheckoutRequest.MockCardSucceeded), "Choose whether the mock card payment succeeds.");
+            cardNumber = ValidateCard(request.Card);
         }
 
-        // Prices and stock come from the database; nothing the browser sent about prices is used.
+        // Prices, discounts, delivery fee and stock all come from the database.
         var quote = await pricingService.QuoteAsync(request.Items);
         if (quote.HasIssues)
         {
-            var problems = quote.Lines
-                .Where(line => line.Issue is not null)
-                .Select(line => $"{line.ProductName}: {line.IssueMessage}");
+            var problems = quote.Lines.Where(line => line.Issue is not null).Select(line => $"{line.ProductName}: {line.IssueMessage}");
             throw new BusinessRuleException($"Some items in your cart can't be ordered. {string.Join(" ", problems)}");
         }
 
-        var subtotal = quote.Total;
-        var orderStatus = request.PaymentMethod == PaymentMethod.MockCard
-            ? (request.MockCardSucceeded == true ? OrderStatus.Confirmed : OrderStatus.Cancelled)
-            : OrderStatus.Confirmed;
-
-        var paymentStatus = request.PaymentMethod switch
-        {
-            PaymentMethod.CashOnDelivery => PaymentStatus.Pending,
-            PaymentMethod.MockCard when request.MockCardSucceeded == true => PaymentStatus.Succeeded,
-            PaymentMethod.MockCard => PaymentStatus.Failed,
-            _ => throw new InvalidOperationException("Unsupported payment method.")
-        };
-
+        var now = DateTimeOffset.UtcNow;
         var order = new Order
         {
             UserId = userId,
-            CreatedAtUtc = DateTimeOffset.UtcNow,
-            OrderStatus = orderStatus,
-            CurrencyCode = "EGP",
-            Subtotal = subtotal,
-            // String fields arrive already trimmed by the global JSON converter.
+            CreatedAtUtc = now,
+            OrderStatus = OrderStatus.Pending,
+            PaymentMethod = request.PaymentMethod,
+            CurrencyCode = quote.CurrencyCode,
+            Subtotal = quote.Subtotal,
+            DiscountTotal = quote.DiscountTotal,
+            DeliveryFee = quote.DeliveryFee,
+            Total = quote.Total,
+            // Strings arrive trimmed by the global JSON converter; the optional line becomes null if blank.
             FullName = request.Address.FullName,
             PhoneNumber = request.Address.PhoneNumber,
             Country = request.Address.Country,
@@ -154,64 +110,164 @@ public sealed class CheckoutService(ECommerceDbContext dbContext, IOrderPricingS
             {
                 ProductId = line.ProductId,
                 ProductName = line.ProductName,
+                OriginalUnitPrice = line.UnitPrice,
                 UnitPrice = line.FinalUnitPrice,
                 Quantity = line.Quantity,
                 LineTotal = line.LineTotal,
             });
         }
 
-        // Stock update and order insert succeed or fail together.
-        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+        order.StatusHistory.Add(new OrderStatusHistory { Status = OrderStatus.Pending, ChangedAtUtc = now });
 
-        if (orderStatus == OrderStatus.Confirmed)
+        if (request.PaymentMethod == PaymentMethod.CashOnDelivery)
         {
-            foreach (var line in quote.Lines)
+            // Cash on delivery: confirm right away and take the stock, all in one transaction.
+            await using var transaction = await dbContext.Database.BeginTransactionAsync();
+            foreach (var item in order.Items)
             {
-                await ReserveStockAsync(line.ProductId, line.ProductName, line.Quantity);
+                await ReserveStockAsync(item.ProductId, item.ProductName, item.Quantity);
             }
+
+            order.OrderStatus = OrderStatus.Confirmed;
+            order.StatusHistory.Add(new OrderStatusHistory { Status = OrderStatus.Confirmed, ChangedAtUtc = now });
+            order.Payments.Add(new Payment
+            {
+                PaymentMethod = PaymentMethod.CashOnDelivery,
+                PaymentStatus = PaymentStatus.Pending,
+                Amount = order.Total,
+                CurrencyCode = order.CurrencyCode,
+                CreatedAtUtc = now,
+            });
+
+            dbContext.Orders.Add(order);
+            await dbContext.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return await orderService.GetForCustomerAsync(userId, order.Id);
         }
 
-        order.Payment = new Payment
-        {
-            PaymentMethod = request.PaymentMethod,
-            PaymentStatus = paymentStatus,
-            Amount = subtotal,
-            CurrencyCode = "EGP",
-            CreatedAtUtc = DateTimeOffset.UtcNow,
-        };
-
+        // Card: save the order as Pending first (no stock taken), then try the payment.
+        // If the payment fails, the order stays Pending and the customer can retry.
         dbContext.Orders.Add(order);
         await dbContext.SaveChangesAsync();
-        await transaction.CommitAsync();
+        return await ChargeAsync(userId, order.Id, cardNumber!, request.Card!);
+    }
 
-        var responseItems = order.Items
-            .Select(item => new OrderItemSummary(
-                item.ProductId,
-                item.ProductName,
-                item.Quantity,
-                item.UnitPrice,
-                item.LineTotal))
-            .ToList();
+    public Task<OrderDetailsResponse> PayAsync(Guid userId, int orderId, CardDetailsRequest card)
+    {
+        var cardNumber = ValidateCard(card);
+        return ChargeAsync(userId, orderId, cardNumber, card);
+    }
 
-        return new CheckoutResult(
-            order.Id,
-            order.OrderStatus,
-            order.Payment!.PaymentStatus,
-            order.Subtotal,
-            order.CurrencyCode,
-            order.FullName,
-            order.PhoneNumber,
-            order.Country,
-            order.City,
-            order.StreetAddress,
-            order.BuildingApartmentDetails,
-            order.Payment.PaymentMethod,
-            responseItems);
+    private async Task<OrderDetailsResponse> ChargeAsync(Guid userId, int orderId, string cardNumber, CardDetailsRequest card)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var transaction = await dbContext.Database.BeginTransactionAsync();
+        try
+        {
+            // 1. Claim the order: this conditional update only matches a Pending order of this customer, and it
+            //    takes the database write lock. A second payment request for the same order waits here, then
+            //    finds the order already Confirmed and stops: no double charge, no double stock deduction.
+            var claimed = await dbContext.Orders
+                .Where(order => order.Id == orderId && order.UserId == userId && order.OrderStatus == OrderStatus.Pending)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(order => order.OrderStatus, OrderStatus.Pending));
+            if (claimed == 0)
+            {
+                throw await ExplainWhyNotPayableAsync(userId, orderId);
+            }
+
+            var order = await dbContext.Orders.Include(o => o.Items).SingleAsync(o => o.Id == orderId);
+            if (order.PaymentMethod != PaymentMethod.MockCard)
+            {
+                throw new BusinessRuleException("This order is paid in cash on delivery.");
+            }
+
+            // 2. Re-check the stored totals (computed by the server at checkout) before charging anything.
+            if (order.Items.Sum(item => item.LineTotal) + order.DeliveryFee != order.Total)
+            {
+                throw new InvalidOperationException($"Order {order.Id} totals are inconsistent.");
+            }
+
+            // 3. Re-check stock and take it. Throws (and rolls back) if something sold out meanwhile.
+            foreach (var item in order.Items)
+            {
+                await ReserveStockAsync(item.ProductId, item.ProductName, item.Quantity);
+            }
+
+            // 4. Charge the amount the server stored, never an amount sent by the browser.
+            var result = await paymentGateway.ChargeAsync(new PaymentCharge(order.Total, order.CurrencyCode, cardNumber, card.ExpiryMonth, card.ExpiryYear, card.Cvc));
+            var payment = new Payment
+            {
+                OrderId = order.Id,
+                PaymentMethod = PaymentMethod.MockCard,
+                Amount = order.Total,
+                CurrencyCode = order.CurrencyCode,
+                CreatedAtUtc = now,
+                ProcessedAtUtc = now,
+                CardLast4 = cardNumber[^4..],
+                GatewayReference = result.Reference,
+            };
+
+            if (result.Succeeded)
+            {
+                payment.PaymentStatus = PaymentStatus.Succeeded;
+                order.OrderStatus = OrderStatus.Confirmed;
+                dbContext.Payments.Add(payment);
+                dbContext.OrderStatusHistory.Add(new OrderStatusHistory { OrderId = order.Id, Status = OrderStatus.Confirmed, ChangedAtUtc = now });
+                await dbContext.SaveChangesAsync();
+                await transaction.CommitAsync();
+            }
+            else
+            {
+                // 5. Declined: undo the stock reservation, then record the failed attempt on its own.
+                //    The order stays Pending so the customer can try another card.
+                await transaction.RollbackAsync();
+                payment.PaymentStatus = PaymentStatus.Failed;
+                payment.FailureReason = result.FailureReason ?? "The payment was declined.";
+                dbContext.Payments.Add(payment);
+                await dbContext.SaveChangesAsync();
+            }
+        }
+        finally
+        {
+            await transaction.DisposeAsync();
+        }
+
+        return await orderService.GetForCustomerAsync(userId, orderId);
+    }
+
+    private async Task<Exception> ExplainWhyNotPayableAsync(Guid userId, int orderId)
+    {
+        var status = await dbContext.Orders
+            .Where(order => order.Id == orderId && order.UserId == userId)
+            .Select(order => (OrderStatus?)order.OrderStatus)
+            .SingleOrDefaultAsync();
+
+        return status switch
+        {
+            null => new NotFoundException("Order not found."),
+            OrderStatus.Cancelled => new BusinessRuleException("This order was cancelled, so it can't be paid."),
+            _ => new BusinessRuleException("This order has already been paid."),
+        };
+    }
+
+    private string ValidateCard(CardDetailsRequest? card)
+    {
+        if (!paymentOptions.Value.MockGatewayEnabled)
+        {
+            throw new RequestValidationException(nameof(CheckoutRequest.PaymentMethod), "Card payments aren't available right now. Please choose cash on delivery.");
+        }
+
+        if (card is null)
+        {
+            throw new RequestValidationException(nameof(CheckoutRequest.Card), "Enter your card details.");
+        }
+
+        return CardValidator.Validate(card, DateTimeOffset.UtcNow);
     }
 
     /// <summary>
     /// Decrements stock with one conditional UPDATE ("... WHERE StockQuantity >= quantity").
-    /// If another order took the stock in the meantime, no row matches and the checkout fails,
+    /// If another order took the stock in the meantime, no row matches and the operation fails,
     /// instead of the stock going negative.
     /// </summary>
     private async Task ReserveStockAsync(int productId, string productName, int quantity)
@@ -222,60 +278,7 @@ public sealed class CheckoutService(ECommerceDbContext dbContext, IOrderPricingS
 
         if (updated == 0)
         {
-            throw new BusinessRuleException($"'{productName}' no longer has enough stock. Please review your cart.");
+            throw new BusinessRuleException($"'{productName}' no longer has enough stock.");
         }
-    }
-
-    public async Task<OrderDetailsResponse?> GetOrderForUserAsync(Guid userId, int orderId)
-    {
-        var order = await dbContext.Orders
-            .AsNoTracking()
-            .Where(currentOrder => currentOrder.Id == orderId && currentOrder.UserId == userId)
-            .Include(currentOrder => currentOrder.Payment)
-            .Include(currentOrder => currentOrder.Items)
-            .SingleOrDefaultAsync();
-
-        return order is null ? null : ToDetailsResponse(order);
-    }
-
-    public async Task<IReadOnlyCollection<OrderDetailsResponse>> GetOrdersForUserAsync(Guid userId)
-    {
-        var orders = await dbContext.Orders
-            .AsNoTracking()
-            .Where(currentOrder => currentOrder.UserId == userId)
-            .Include(currentOrder => currentOrder.Payment)
-            .Include(currentOrder => currentOrder.Items)
-            .OrderByDescending(currentOrder => currentOrder.Id)
-            .ToListAsync();
-
-        return orders.Select(ToDetailsResponse).ToList();
-    }
-
-    private static OrderDetailsResponse ToDetailsResponse(Order order)
-    {
-        var orderItems = order.Items
-            .Select(item => new OrderItemSummary(
-                item.ProductId,
-                item.ProductName,
-                item.Quantity,
-                item.UnitPrice,
-                item.LineTotal))
-            .ToList();
-
-        return new OrderDetailsResponse(
-            order.Id,
-            order.OrderStatus.ToString(),
-            order.Payment?.PaymentStatus.ToString() ?? PaymentStatus.Pending.ToString(),
-            order.Subtotal,
-            order.CurrencyCode,
-            order.FullName,
-            order.PhoneNumber,
-            order.Country,
-            order.City,
-            order.StreetAddress,
-            order.BuildingApartmentDetails,
-            order.Payment?.PaymentMethod.ToString() ?? PaymentMethod.CashOnDelivery.ToString(),
-            order.CreatedAtUtc,
-            orderItems);
     }
 }

@@ -38,6 +38,13 @@ builder.Services.AddScoped<IProductCatalogService, ProductCatalogService>();
 builder.Services.AddScoped<IProductImageService, ProductImageService>();
 builder.Services.AddScoped<IOrderPricingService, OrderPricingService>();
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+
+// Swappable business rules / integrations: change the class here to change the behaviour app-wide.
+builder.Services.Configure<DeliveryOptions>(builder.Configuration.GetSection("Delivery"));
+builder.Services.AddSingleton<IDeliveryFeeCalculator, FlatRateDeliveryFeeCalculator>();
+builder.Services.Configure<PaymentOptions>(builder.Configuration.GetSection("Payments"));
+builder.Services.AddSingleton<IPaymentGateway, MockPaymentGateway>();
 
 builder.Services.Configure<FileStorageOptions>(builder.Configuration.GetSection("FileStorage"));
 builder.Services.Configure<ImageUploadOptions>(builder.Configuration.GetSection("ImageUpload"));

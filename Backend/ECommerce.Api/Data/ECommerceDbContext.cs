@@ -15,6 +15,7 @@ public sealed class ECommerceDbContext(
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<OrderStatusHistory> OrderStatusHistory => Set<OrderStatusHistory>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -80,8 +81,13 @@ public sealed class ECommerceDbContext(
         builder.Entity<Order>(entity =>
         {
             entity.Property(order => order.OrderStatus).HasConversion<string>().HasMaxLength(32);
+            entity.Property(order => order.PaymentMethod).HasConversion<string>().HasMaxLength(32);
             entity.Property(order => order.CurrencyCode).HasMaxLength(3).HasDefaultValue("EGP").IsRequired();
             entity.Property(order => order.Subtotal).HasPrecision(18, 2);
+            entity.Property(order => order.DiscountTotal).HasPrecision(18, 2);
+            entity.Property(order => order.DeliveryFee).HasPrecision(18, 2);
+            entity.Property(order => order.Total).HasPrecision(18, 2);
+            entity.HasIndex(order => order.OrderStatus);
             entity.Property(order => order.FullName).HasMaxLength(160).IsRequired();
             entity.Property(order => order.PhoneNumber).HasMaxLength(40).IsRequired();
             entity.Property(order => order.Country).HasMaxLength(100).IsRequired();
@@ -94,6 +100,7 @@ public sealed class ECommerceDbContext(
         builder.Entity<OrderItem>(entity =>
         {
             entity.Property(item => item.ProductName).HasMaxLength(200).IsRequired();
+            entity.Property(item => item.OriginalUnitPrice).HasPrecision(18, 2);
             entity.Property(item => item.UnitPrice).HasPrecision(18, 2);
             entity.Property(item => item.LineTotal).HasPrecision(18, 2);
             entity.HasOne(item => item.Product)
@@ -108,11 +115,28 @@ public sealed class ECommerceDbContext(
             entity.Property(payment => payment.PaymentStatus).HasConversion<string>().HasMaxLength(32);
             entity.Property(payment => payment.Amount).HasPrecision(18, 2);
             entity.Property(payment => payment.CurrencyCode).HasMaxLength(3).HasDefaultValue("EGP").IsRequired();
-            entity.HasIndex(payment => payment.OrderId).IsUnique();
+            entity.Property(payment => payment.CardLast4).HasMaxLength(4);
+            entity.Property(payment => payment.FailureReason).HasMaxLength(300);
+            entity.Property(payment => payment.GatewayReference).HasMaxLength(64);
             entity.HasOne(payment => payment.Order)
-                .WithOne(order => order.Payment)
-                .HasForeignKey<Payment>(payment => payment.OrderId)
+                .WithMany(order => order.Payments)
+                .HasForeignKey(payment => payment.OrderId)
                 .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(payment => payment.OrderId);
+            // The database itself guarantees an order can never be paid twice.
+            entity.HasIndex(payment => payment.OrderId, "IX_Payments_OrderId_Succeeded")
+                .IsUnique()
+                .HasFilter("\"PaymentStatus\" = 'Succeeded'");
+        });
+
+        builder.Entity<OrderStatusHistory>(entity =>
+        {
+            entity.Property(history => history.Status).HasConversion<string>().HasMaxLength(32);
+            entity.HasOne(history => history.Order)
+                .WithMany(order => order.StatusHistory)
+                .HasForeignKey(history => history.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(history => history.OrderId);
         });
     }
 }

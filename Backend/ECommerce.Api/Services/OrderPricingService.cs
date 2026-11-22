@@ -32,7 +32,10 @@ public sealed record CartQuoteResponse(
     IReadOnlyList<QuoteLine> Lines,
     decimal Subtotal,
     decimal DiscountTotal,
+    decimal DeliveryFee,
     decimal Total,
+    decimal? FreeDeliveryThreshold,
+    decimal AmountUntilFreeDelivery,
     string CurrencyCode,
     bool HasIssues);
 
@@ -45,7 +48,7 @@ public interface IOrderPricingService
     Task<CartQuoteResponse> QuoteAsync(IEnumerable<CheckoutLineRequest> items);
 }
 
-public sealed class OrderPricingService(ECommerceDbContext dbContext) : IOrderPricingService
+public sealed class OrderPricingService(ECommerceDbContext dbContext, IDeliveryFeeCalculator deliveryFeeCalculator) : IOrderPricingService
 {
     public async Task<CartQuoteResponse> QuoteAsync(IEnumerable<CheckoutLineRequest> items)
     {
@@ -107,12 +110,17 @@ public sealed class OrderPricingService(ECommerceDbContext dbContext) : IOrderPr
         var valid = lines.Where(line => line.Issue is null).ToList();
         var subtotal = valid.Sum(line => line.UnitPrice * line.Quantity);
         var discountTotal = valid.Sum(line => (line.UnitPrice - line.FinalUnitPrice) * line.Quantity);
+        var merchandiseTotal = subtotal - discountTotal;
+        var delivery = deliveryFeeCalculator.Calculate(merchandiseTotal);
 
         return new CartQuoteResponse(
             lines,
             subtotal,
             discountTotal,
-            subtotal - discountTotal,
+            delivery.Fee,
+            merchandiseTotal + delivery.Fee,
+            delivery.FreeDeliveryThreshold,
+            delivery.AmountUntilFreeDelivery,
             "EGP",
             lines.Any(line => line.Issue is not null));
     }

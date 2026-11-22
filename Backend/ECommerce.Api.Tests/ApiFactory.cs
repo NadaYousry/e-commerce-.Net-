@@ -35,6 +35,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("FileStorage:RootPath", _uploadsPath);
+        builder.UseSetting("Payments:MockGatewayEnabled", "true");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<ECommerceDbContext>>();
