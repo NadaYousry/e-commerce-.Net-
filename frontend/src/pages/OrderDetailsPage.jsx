@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { apiRequest, formatDate, formatPrice } from '../api'
-import CardFields, { emptyCard, toCardPayload, withCardFieldErrors } from '../components/CardFields'
+import { emptyCard, toCardPayload, withCardFieldErrors } from '../cardPayment'
+import CardFields from '../components/CardFields'
 import { AddressBlock, DeliveryTracker, OrderItems, OrderTotals, PaymentAttempts, PaymentBadge, StatusBadge } from '../components/OrderParts'
 import { useConfirm } from '../components/ui/ConfirmDialog'
 import { Alert, EmptyState, ErrorState, PageLoader } from '../components/ui/Feedback'

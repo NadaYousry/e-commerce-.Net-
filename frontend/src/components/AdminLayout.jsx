@@ -27,6 +27,7 @@ function AdminLayout({ children }) {
   return (
     <RequireAdmin>
       <div className={navOpen ? 'admin-shell nav-open' : 'admin-shell'}>
+        <a href="#main" className="skip-link">Skip to content</a>
         <aside className="admin-sidebar" aria-label="Admin">
           <Link to="/admin" className="brand" onClick={() => setNavOpen(false)}>
             {STORE_NAME}<span className="brand-mark" aria-hidden="true" />
@@ -69,7 +70,7 @@ function AdminLayout({ children }) {
             </button>
             <span className="brand">{STORE_NAME}</span>
           </header>
-          <main className="admin-main">{children}</main>
+          <main id="main" className="admin-main" tabIndex={-1}>{children}</main>
         </div>
       </div>
     </RequireAdmin>

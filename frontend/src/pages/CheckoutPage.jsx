@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { apiRequest, formatPrice } from '../api'
-import CardFields, { emptyCard, toCardPayload, withCardFieldErrors } from '../components/CardFields'
+import { emptyCard, toCardPayload, withCardFieldErrors } from '../cardPayment'
+import CardFields from '../components/CardFields'
 import FormField from '../components/FormField'
 import { OrderTotals } from '../components/OrderParts'
 import { Alert, EmptyState, Skeleton } from '../components/ui/Feedback'

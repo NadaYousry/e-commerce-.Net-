@@ -148,7 +148,7 @@
     display: none;
   }
 
-  .user-chip span:not(.avatar) {
+  .store-header .user-chip span:not(.avatar) {
     display: none;
   }
 }

@@ -20,6 +20,7 @@ function Layout({ children }) {
 
   return (
     <div className="store-shell">
+      <a href="#main" className="skip-link">Skip to content</a>
       <header className="store-header">
         <div className="container store-header-inner">
           <Link to="/" className="brand" aria-label={`${STORE_NAME} home`}>
@@ -58,7 +59,7 @@ function Layout({ children }) {
         </div>
       </header>
 
-      <main className="store-main">
+      <main id="main" className="store-main" tabIndex={-1}>
         <div className="container">{children}</div>
       </main>
 
