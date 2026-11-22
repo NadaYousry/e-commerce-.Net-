@@ -1,32 +1,26 @@
-import { Link, useRouter } from '../router'
+import { useEffect } from 'react'
+import { useRouter } from '../router'
 import { useStore } from '../store'
+import { PageLoader } from './ui/Feedback'
 
+/**
+ * UI guard only: it keeps customers and guests out of admin screens.
+ * The real protection is [Authorize(Roles = "Admin")] on every admin API endpoint.
+ */
 function RequireAdmin({ children }) {
   const { user, isAdmin } = useStore()
-  const { pathname } = useRouter()
+  const { pathname, navigate } = useRouter()
 
-  if (!user) {
-    return (
-      <div className="page">
-        <div className="panel">
-          <h2>Dashboard</h2>
-          <p className="muted">Please sign in with an admin account.</p>
-          <Link to={`/login?redirect=${encodeURIComponent(pathname)}`} className="button-link">Sign in</Link>
-        </div>
-      </div>
-    )
-  }
+  useEffect(() => {
+    if (!user) {
+      navigate(`/login?redirect=${encodeURIComponent(pathname)}`, { replace: true })
+    } else if (!isAdmin) {
+      navigate('/', { replace: true })
+    }
+  }, [user, isAdmin, pathname, navigate])
 
-  if (!isAdmin) {
-    return (
-      <div className="page">
-        <div className="panel">
-          <h2>Access denied</h2>
-          <p className="muted">Your account doesn't have permission to access the dashboard.</p>
-          <Link to="/" className="button-link">Back to products</Link>
-        </div>
-      </div>
-    )
+  if (!user || !isAdmin) {
+    return <PageLoader label="Redirecting…" />
   }
 
   return children

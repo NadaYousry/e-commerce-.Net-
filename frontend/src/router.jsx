@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 
 const RouterContext = createContext(null)
 
@@ -15,15 +15,19 @@ export function Router({ children }) {
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
 
-  function navigate(to, { replace = false } = {}) {
+  // scroll: false keeps the scroll position (used for in-page changes such as catalog filters).
+  // useCallback keeps the same function between renders, so effects can safely depend on it.
+  const navigate = useCallback((to, { replace = false, scroll = !replace } = {}) => {
     if (replace) {
       window.history.replaceState(null, '', to)
     } else {
       window.history.pushState(null, '', to)
     }
     setLocation(currentLocation())
-    window.scrollTo(0, 0)
-  }
+    if (scroll) {
+      window.scrollTo(0, 0)
+    }
+  }, [])
 
   return <RouterContext value={{ ...location, navigate }}>{children}</RouterContext>
 }

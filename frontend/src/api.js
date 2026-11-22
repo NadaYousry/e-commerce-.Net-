@@ -1,4 +1,5 @@
-export const API_BASE = 'http://localhost:5249'
+// Override with VITE_API_BASE (e.g. in frontend/.env.local) to point at another API instance.
+export const API_BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:5249'
 
 const priceFormatter = new Intl.NumberFormat('en-EG', { style: 'currency', currency: 'EGP' })
 
@@ -12,10 +13,32 @@ export function formatDate(value) {
   return dateFormatter.format(new Date(value))
 }
 
+// Uploaded images come back as paths on the API ("/uploads/products/x.jpg"); external ones are full URLs.
+export function imageUrl(url) {
+  if (!url) {
+    return ''
+  }
+  return url.startsWith('/') ? `${API_BASE}${url}` : url
+}
+
+// { search: 'lamp', onSale: true, minPrice: '' } -> "?search=lamp&onSale=true" (empty values are skipped)
+export function toQueryString(params) {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '' && value !== false) {
+      query.set(key, String(value))
+    }
+  }
+  const text = query.toString()
+  return text ? `?${text}` : ''
+}
+
 export async function apiRequest(path, { token, body, ...options } = {}) {
   const headers = { ...options.headers }
+  const isForm = body instanceof FormData
 
-  if (body !== undefined) {
+  // For FormData the browser sets the multipart Content-Type (with its boundary) itself.
+  if (body !== undefined && !isForm) {
     headers['Content-Type'] = 'application/json'
   }
 
@@ -26,7 +49,7 @@ export async function apiRequest(path, { token, body, ...options } = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   })
 
   const data = await response.json().catch(() => null)
@@ -58,4 +81,15 @@ function toFieldErrors(errors) {
     result[name] = result[name] ? `${result[name]} ${message}` : message
   }
   return result
+}
+
+/** "-15%" or "-EGP 300.00" style offer label for a discounted product. */
+export function discountLabel(product) {
+  if (product.discountPercent) {
+    return `-${Number(product.discountPercent)}%`
+  }
+  if (product.discountAmount) {
+    return `-${formatPrice(product.discountAmount)}`
+  }
+  return 'Sale'
 }

@@ -6,6 +6,7 @@ using ECommerce.Api.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using System.Text.Json.Serialization;
@@ -16,12 +17,15 @@ builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        // Trims every incoming JSON string before validation (see TrimmingStringConverter).
+        options.JsonSerializerOptions.Converters.Add(new TrimmingStringConverter());
     });
 builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
 });
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddDbContext<ECommerceDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
 
@@ -29,6 +33,14 @@ builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("JwtSet
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ICheckoutService, CheckoutService>();
+builder.Services.AddScoped<IProductCatalogService, ProductCatalogService>();
+builder.Services.AddScoped<IProductImageService, ProductImageService>();
+builder.Services.AddScoped<IOrderPricingService, OrderPricingService>();
+
+builder.Services.Configure<FileStorageOptions>(builder.Configuration.GetSection("FileStorage"));
+builder.Services.Configure<ImageUploadOptions>(builder.Configuration.GetSection("ImageUpload"));
+// Swap this registration to move uploads to cloud storage; nothing else needs to change.
+builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
 
 builder.Services
     .AddIdentityCore<ApplicationUser>(options =>
@@ -75,7 +87,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("Frontend", policy =>
     {
-        policy.WithOrigins("http://localhost:5173")
+        policy.WithOrigins(builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? ["http://localhost:5173"])
             .AllowAnyHeader()
             .AllowAnyMethod();
     });
@@ -94,6 +106,16 @@ if (app.Environment.IsDevelopment())
         options.SwaggerEndpoint("/openapi/v1.json", "ECommerce API v1");
     });
 }
+
+// Serve uploaded images, e.g. GET /uploads/products/3f2a....jpg
+var fileStorageOptions = app.Configuration.GetSection("FileStorage").Get<FileStorageOptions>() ?? new FileStorageOptions();
+var uploadsRoot = fileStorageOptions.ResolveRootPath(app.Environment.ContentRootPath);
+Directory.CreateDirectory(uploadsRoot);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(uploadsRoot),
+    RequestPath = fileStorageOptions.RequestPath,
+});
 
 app.UseCors("Frontend");
 app.UseAuthentication();

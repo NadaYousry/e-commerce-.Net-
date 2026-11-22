@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using ECommerce.Api.Entities;
@@ -30,6 +31,8 @@ public sealed record CreateUserRequest
     [RegularExpression(ValidationRules.EmailPattern, ErrorMessage = "Enter a valid email address, e.g. name@example.com.")]
     public string Email { get; set; } = string.Empty;
 
+    // Passwords are compared exactly as typed, so they skip the global trimming converter.
+    [JsonConverter(typeof(RawStringConverter))]
     [Required(ErrorMessage = "Password is required.")]
     [StringLength(100, MinimumLength = ValidationRules.PasswordMinLength, ErrorMessage = "Password must be between 8 and 100 characters.")]
     public string Password { get; set; } = string.Empty;

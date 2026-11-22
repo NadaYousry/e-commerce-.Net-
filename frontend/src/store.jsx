@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
 const StoreContext = createContext(null)
 
@@ -24,38 +24,67 @@ export function StoreProvider({ children }) {
     localStorage.setItem('user', JSON.stringify(user))
   }, [user])
 
+  // The cart keeps a snapshot of name/price/image for display. The backend re-prices everything
+  // (POST /api/cart/quote and checkout), so these values are never trusted for totals.
+  // Returns the quantity actually in the cart, which is capped at the known stock.
   function addToCart(product, quantity = 1) {
-    setCart((current) => {
-      const existing = current.find((item) => item.productId === product.id)
-      if (existing) {
-        return current.map((item) =>
-          item.productId === product.id
-            ? { ...item, quantity: item.quantity + quantity }
-            : item,
-        )
-      }
+    if (!product.isInStock) {
+      return 0
+    }
 
-      return [...current, {
+    const existing = cart.find((item) => item.productId === product.id)
+    const nextQuantity = Math.min((existing?.quantity ?? 0) + quantity, product.stockQuantity)
+
+    setCart((current) => {
+      const snapshot = {
         productId: product.id,
         productName: product.name,
-        quantity,
-        price: product.price,
-        imageUrl: product.imageUrl,
-      }]
+        quantity: nextQuantity,
+        price: product.finalPrice,
+        originalPrice: product.price,
+        imageUrl: product.primaryImageUrl,
+        maxQuantity: product.stockQuantity,
+      }
+      return current.some((item) => item.productId === product.id)
+        ? current.map((item) => (item.productId === product.id ? snapshot : item))
+        : [...current, snapshot]
     })
+
+    return nextQuantity
   }
 
   function changeQuantity(productId, delta) {
     setCart((current) =>
       current
-        .map((item) =>
-          item.productId === productId
-            ? { ...item, quantity: Math.max(0, item.quantity + delta) }
-            : item,
-        )
+        .map((item) => {
+          if (item.productId !== productId) {
+            return item
+          }
+          const max = item.maxQuantity ?? Infinity
+          return { ...item, quantity: Math.min(max, Math.max(0, item.quantity + delta)) }
+        })
         .filter((item) => item.quantity > 0),
     )
   }
+
+  // Refreshes the display snapshot from a backend quote (current names, prices, stock, images).
+  const syncCartWithQuote = useCallback((lines) => {
+    const byId = new Map(lines.map((line) => [line.productId, line]))
+    setCart((current) => current.map((item) => {
+      const line = byId.get(item.productId)
+      if (!line || line.issue === 'Unavailable') {
+        return item
+      }
+      return {
+        ...item,
+        productName: line.productName,
+        price: line.finalUnitPrice,
+        originalPrice: line.unitPrice,
+        imageUrl: line.imageUrl,
+        maxQuantity: line.availableStock,
+      }
+    }))
+  }, [])
 
   function removeFromCart(productId) {
     setCart((current) => current.filter((item) => item.productId !== productId))
@@ -97,6 +126,7 @@ export function StoreProvider({ children }) {
     itemCount,
     addToCart,
     changeQuantity,
+    syncCartWithQuote,
     removeFromCart,
     clearCart,
     signIn,

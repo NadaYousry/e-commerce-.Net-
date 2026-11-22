@@ -85,70 +85,41 @@ public interface ICheckoutService
     Task<IReadOnlyCollection<OrderDetailsResponse>> GetOrdersForUserAsync(Guid userId);
 }
 
-public sealed class CheckoutService(ECommerceDbContext dbContext) : ICheckoutService
+public sealed class CheckoutService(ECommerceDbContext dbContext, IOrderPricingService pricingService) : ICheckoutService
 {
     public async Task<CheckoutResult> CheckoutAsync(Guid userId, CheckoutRequest request)
     {
         if (request.Items is null || request.Items.Count == 0)
         {
-            throw new ArgumentException("At least one item is required.", nameof(request));
+            throw new RequestValidationException("Items", "Your cart is empty.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.Address.FullName) ||
-            string.IsNullOrWhiteSpace(request.Address.PhoneNumber) ||
-            string.IsNullOrWhiteSpace(request.Address.Country) ||
-            string.IsNullOrWhiteSpace(request.Address.City) ||
-            string.IsNullOrWhiteSpace(request.Address.StreetAddress))
+        if (request.Items.Any(item => item.Quantity <= 0))
         {
-            throw new ArgumentException("Delivery address is incomplete.");
+            throw new RequestValidationException("Items", "Product quantities must be positive.");
         }
 
-        var normalizedLines = request.Items
-            .GroupBy(item => item.ProductId)
-            .Select(group => new { ProductId = group.Key, Quantity = group.Sum(item => item.Quantity) })
-            .ToList();
-
-        if (normalizedLines.Any(item => item.Quantity <= 0))
+        if (request.Items.Select(item => item.ProductId).Distinct().Count() != request.Items.Count)
         {
-            throw new ArgumentException("Product quantities must be positive.");
-        }
-
-        if (normalizedLines.Count != request.Items.Count)
-        {
-            throw new ArgumentException("Each product can only appear once in a checkout request.");
+            throw new RequestValidationException("Items", "Each product can only appear once in a checkout request.");
         }
 
         if (request.PaymentMethod == PaymentMethod.MockCard && request.MockCardSucceeded is null)
         {
-            throw new ArgumentException("Mock-card outcome is required in development.");
+            throw new RequestValidationException(nameof(CheckoutRequest.MockCardSucceeded), "Choose whether the mock card payment succeeds.");
         }
 
-        var productIds = normalizedLines.Select(item => item.ProductId).ToList();
-        var products = await dbContext.Products
-            .Where(product => productIds.Contains(product.Id) && product.IsActive)
-            .ToListAsync();
-
-        var missingProductIds = productIds.Except(products.Select(product => product.Id)).ToList();
-        if (missingProductIds.Count != 0)
+        // Prices and stock come from the database; nothing the browser sent about prices is used.
+        var quote = await pricingService.QuoteAsync(request.Items);
+        if (quote.HasIssues)
         {
-            throw new InvalidOperationException($"One or more products are missing or inactive: {string.Join(", ", missingProductIds)}");
+            var problems = quote.Lines
+                .Where(line => line.Issue is not null)
+                .Select(line => $"{line.ProductName}: {line.IssueMessage}");
+            throw new BusinessRuleException($"Some items in your cart can't be ordered. {string.Join(" ", problems)}");
         }
 
-        var processedItems = new List<(Product Product, int Quantity, decimal UnitPrice, decimal LineTotal)>();
-        foreach (var line in normalizedLines)
-        {
-            var product = products.Single(item => item.Id == line.ProductId);
-            if (line.Quantity > product.StockQuantity)
-            {
-                throw new InvalidOperationException($"Insufficient stock for '{product.Name}'. Requested {line.Quantity}, available {product.StockQuantity}.");
-            }
-
-            var unitPrice = product.Price;
-            var lineTotal = unitPrice * line.Quantity;
-            processedItems.Add((product, line.Quantity, unitPrice, lineTotal));
-        }
-
-        var subtotal = processedItems.Sum(item => item.LineTotal);
+        var subtotal = quote.Total;
         var orderStatus = request.PaymentMethod == PaymentMethod.MockCard
             ? (request.MockCardSucceeded == true ? OrderStatus.Confirmed : OrderStatus.Cancelled)
             : OrderStatus.Confirmed;
@@ -168,29 +139,35 @@ public sealed class CheckoutService(ECommerceDbContext dbContext) : ICheckoutSer
             OrderStatus = orderStatus,
             CurrencyCode = "EGP",
             Subtotal = subtotal,
+            // String fields arrive already trimmed by the global JSON converter.
             FullName = request.Address.FullName,
             PhoneNumber = request.Address.PhoneNumber,
             Country = request.Address.Country,
             City = request.Address.City,
             StreetAddress = request.Address.StreetAddress,
-            BuildingApartmentDetails = request.Address.BuildingApartmentDetails,
+            BuildingApartmentDetails = TextNormalizer.TrimToNull(request.Address.BuildingApartmentDetails),
         };
 
-        foreach (var item in processedItems)
+        foreach (var line in quote.Lines)
         {
             order.Items.Add(new OrderItem
             {
-                ProductId = item.Product.Id,
-                Product = item.Product,
-                ProductName = item.Product.Name,
-                UnitPrice = item.Product.Price,
-                Quantity = item.Quantity,
-                LineTotal = item.LineTotal,
+                ProductId = line.ProductId,
+                ProductName = line.ProductName,
+                UnitPrice = line.FinalUnitPrice,
+                Quantity = line.Quantity,
+                LineTotal = line.LineTotal,
             });
+        }
 
-            if (orderStatus == OrderStatus.Confirmed)
+        // Stock update and order insert succeed or fail together.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+
+        if (orderStatus == OrderStatus.Confirmed)
+        {
+            foreach (var line in quote.Lines)
             {
-                item.Product.StockQuantity -= item.Quantity;
+                await ReserveStockAsync(line.ProductId, line.ProductName, line.Quantity);
             }
         }
 
@@ -205,6 +182,7 @@ public sealed class CheckoutService(ECommerceDbContext dbContext) : ICheckoutSer
 
         dbContext.Orders.Add(order);
         await dbContext.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         var responseItems = order.Items
             .Select(item => new OrderItemSummary(
@@ -229,6 +207,23 @@ public sealed class CheckoutService(ECommerceDbContext dbContext) : ICheckoutSer
             order.BuildingApartmentDetails,
             order.Payment.PaymentMethod,
             responseItems);
+    }
+
+    /// <summary>
+    /// Decrements stock with one conditional UPDATE ("... WHERE StockQuantity >= quantity").
+    /// If another order took the stock in the meantime, no row matches and the checkout fails,
+    /// instead of the stock going negative.
+    /// </summary>
+    private async Task ReserveStockAsync(int productId, string productName, int quantity)
+    {
+        var updated = await dbContext.Products
+            .Where(product => product.Id == productId && product.IsActive && product.StockQuantity >= quantity)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(product => product.StockQuantity, product => product.StockQuantity - quantity));
+
+        if (updated == 0)
+        {
+            throw new BusinessRuleException($"'{productName}' no longer has enough stock. Please review your cart.");
+        }
     }
 
     public async Task<OrderDetailsResponse?> GetOrderForUserAsync(Guid userId, int orderId)

@@ -9,7 +9,9 @@ public sealed class ECommerceDbContext(
     DbContextOptions<ECommerceDbContext> options)
     : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options)
 {
+    public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<Payment> Payments => Set<Payment>();
@@ -30,14 +32,50 @@ public sealed class ECommerceDbContext(
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        builder.Entity<Category>(entity =>
+        {
+            // NOCASE makes the unique index treat "Bags" and "bags" as the same name.
+            entity.Property(category => category.Name).HasMaxLength(100).UseCollation("NOCASE").IsRequired();
+            entity.Property(category => category.Description).HasMaxLength(500);
+            entity.HasIndex(category => category.Name).IsUnique();
+            entity.HasData(new { Id = Category.GeneralCategoryId, Name = "General", Description = (string?)null });
+        });
+
         builder.Entity<Product>(entity =>
         {
             entity.Property(product => product.Name).HasMaxLength(200).IsRequired();
             entity.Property(product => product.Description).HasMaxLength(2000).IsRequired();
             entity.Property(product => product.Price).HasPrecision(18, 2);
+            entity.Property(product => product.DiscountPercent).HasPrecision(5, 2);
+            entity.Property(product => product.DiscountAmount).HasPrecision(18, 2);
+            // SQLite stores decimal as TEXT, which can't be compared or sorted numerically.
+            // FinalPrice is stored as whole piastres (INTEGER) so price filters and sorting run exactly in SQL.
+            entity.Property(product => product.FinalPrice).HasConversion(
+                value => (long)Math.Round(value * 100m, MidpointRounding.AwayFromZero),
+                value => value / 100m);
             entity.Property(product => product.CurrencyCode).HasMaxLength(3).HasDefaultValue("EGP").IsRequired();
-            entity.Property(product => product.ImageUrl).HasMaxLength(2048).IsRequired();
             entity.HasIndex(product => product.Name);
+            entity.HasIndex(product => product.FinalPrice);
+            entity.HasIndex(product => product.IsActive);
+            entity.HasOne(product => product.Category)
+                .WithMany(category => category.Products)
+                .HasForeignKey(product => product.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<ProductImage>(entity =>
+        {
+            entity.Property(image => image.Url).HasMaxLength(2048).IsRequired();
+            entity.Property(image => image.StorageKey).HasMaxLength(260);
+            entity.HasOne(image => image.Product)
+                .WithMany(product => product.Images)
+                .HasForeignKey(image => image.ProductId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(image => new { image.ProductId, image.SortOrder });
+            // At most one primary image per product, enforced by the database itself.
+            entity.HasIndex(image => image.ProductId, "IX_ProductImages_ProductId_Primary")
+                .IsUnique()
+                .HasFilter("\"IsPrimary\" = 1");
         });
 
         builder.Entity<Order>(entity =>

@@ -1,28 +1,67 @@
-import { useEffect, useState } from 'react'
-import { apiRequest } from '../api'
+import { useState } from 'react'
+import { apiRequest, formatPrice, imageUrl } from '../api'
+import AdminLayout from '../components/AdminLayout'
 import FormField from '../components/FormField'
-import AdminDashboard from '../components/AdminDashboard'
+import ProductImageManager from '../components/ProductImageManager'
+import { Alert, ErrorState, PageLoader } from '../components/ui/Feedback'
+import Icon from '../components/ui/Icon'
+import Price from '../components/ui/Price'
+import { useToast } from '../components/ui/Toast'
 import { Link, useRouter } from '../router'
 import { useStore } from '../store'
+import { useApiQuery } from '../useApiQuery'
 import { useForm } from '../useForm'
-import { validateProduct } from '../validation'
+import { previewFinalPrice, validateProduct } from '../validation'
 
 const emptyProduct = {
   name: '',
   description: '',
+  categoryId: '',
   price: '',
   stockQuantity: '0',
-  imageUrl: '',
+  discountType: 'none',
+  discountValue: '',
   isActive: true,
 }
 
-function ProductForm({ productId, initialValues }) {
+const DISCOUNT_TYPES = [
+  { value: 'none', label: 'No offer' },
+  { value: 'percent', label: 'Percentage' },
+  { value: 'amount', label: 'Fixed amount' },
+]
+
+function toFormValues(product) {
+  return {
+    name: product.name,
+    description: product.description,
+    categoryId: String(product.category.id),
+    price: String(product.price),
+    stockQuantity: String(product.stockQuantity),
+    discountType: product.discountPercent ? 'percent' : product.discountAmount ? 'amount' : 'none',
+    discountValue: String(product.discountPercent ?? product.discountAmount ?? ''),
+    isActive: product.isActive,
+  }
+}
+
+function ProductForm({ product, categories }) {
   const { token } = useStore()
   const { navigate } = useRouter()
-  const { values, errors, handleChange, handleBlur, validateAll, applyServerError } = useForm(initialValues, validateProduct)
+  const toast = useToast()
+  const isEdit = Boolean(product)
+  const { values, errors, handleChange, handleBlur, validateAll, applyServerError } = useForm(
+    isEdit ? toFormValues(product) : emptyProduct,
+    validateProduct,
+  )
+  const [images, setImages] = useState(product?.images ?? [])
   const [status, setStatus] = useState('')
   const [saving, setSaving] = useState(false)
-  const isEdit = Boolean(productId)
+
+  function setDiscountType(type) {
+    handleChange({ target: { name: 'discountType', value: type, type: 'text' } })
+    if (type === 'none') {
+      handleChange({ target: { name: 'discountValue', value: '', type: 'text' } })
+    }
+  }
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -33,141 +72,177 @@ function ProductForm({ productId, initialValues }) {
     }
 
     setSaving(true)
+    const discount = values.discountType === 'none' ? null : Number(values.discountValue)
 
     try {
-      await apiRequest(isEdit ? `/api/admin/products/${productId}` : '/api/admin/products', {
+      const saved = await apiRequest(isEdit ? `/api/admin/products/${product.id}` : '/api/admin/products', {
         method: isEdit ? 'PUT' : 'POST',
         token,
         body: {
-          name: values.name.trim(),
-          description: values.description.trim(),
+          name: values.name,
+          description: values.description,
+          categoryId: Number(values.categoryId),
           price: Number(values.price),
           stockQuantity: Number(values.stockQuantity),
-          imageUrl: values.imageUrl.trim(),
+          discountPercent: values.discountType === 'percent' ? discount : null,
+          discountAmount: values.discountType === 'amount' ? discount : null,
           isActive: values.isActive,
         },
       })
 
-      navigate(`/admin/products?saved=${isEdit ? 'updated' : 'created'}`)
+      if (isEdit) {
+        toast.success('Product saved.')
+        navigate('/admin/products')
+      } else {
+        toast.success('Product created. Now add some images.')
+        navigate(`/admin/products/${saved.id}/edit`)
+      }
     } catch (error) {
-      setStatus(applyServerError(error))
+      // The API reports discount problems on DiscountPercent/DiscountAmount; show them on the one discount field.
+      const fieldErrors = { ...error.fieldErrors }
+      const discountError = fieldErrors.discountPercent ?? fieldErrors.discountAmount
+      delete fieldErrors.discountPercent
+      delete fieldErrors.discountAmount
+      if (discountError) fieldErrors.discountValue = discountError
+      setStatus(applyServerError({ ...error, fieldErrors }))
       setSaving(false)
     }
   }
 
-  const fieldProps = (name) => ({
-    name,
-    value: values[name],
-    error: errors[name],
-    onChange: handleChange,
-    onBlur: handleBlur,
-  })
-
-  const previewUrl = !errors.imageUrl && /^https?:\/\//.test(values.imageUrl.trim()) ? values.imageUrl.trim() : ''
+  const fieldProps = (name) => ({ name, value: values[name], error: errors[name], onChange: handleChange, onBlur: handleBlur })
+  const finalPreview = previewFinalPrice(values.price, values.discountType, values.discountValue)
+  const primary = images.find((image) => image.isPrimary)
+  const category = categories.find((item) => String(item.id) === values.categoryId)
 
   return (
-    <div className="page two-column">
-      <form className="panel checkout-panel" onSubmit={handleSubmit} noValidate>
-        <h2>{isEdit ? 'Edit product' : 'Add product'}</h2>
-        <p className="muted form-note">Fields marked <span className="required-mark">*</span> are required.</p>
+    <div className="form-layout">
+      <div className="stack">
+        <form className="card form-grid" onSubmit={handleSubmit} noValidate>
+          <h3>Details</h3>
+          <FormField label="Name" required maxLength={200} {...fieldProps('name')} />
+          <FormField
+            label="Description"
+            as="textarea"
+            rows={5}
+            required
+            maxLength={2000}
+            hint={`${values.description.trim().length}/2000 characters, minimum 10.`}
+            {...fieldProps('description')}
+          />
+          <div className="form-row">
+            <FormField label="Category" as="select" required {...fieldProps('categoryId')}>
+              <option value="">Choose a category</option>
+              {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </FormField>
+            <FormField label="Stock quantity" required inputMode="numeric" hint="Set to 0 to show the product as sold out." {...fieldProps('stockQuantity')} />
+          </div>
 
-        <FormField label="Name" required maxLength={200} {...fieldProps('name')} />
-        <FormField
-          label="Description"
-          as="textarea"
-          rows={4}
-          required
-          maxLength={2000}
-          hint={`${values.description.trim().length}/2000 characters, minimum 10.`}
-          {...fieldProps('description')}
-        />
-        <div className="form-row">
-          <FormField label="Price (EGP)" required inputMode="decimal" placeholder="1250.00" {...fieldProps('price')} />
-          <FormField label="Stock quantity" required inputMode="numeric" {...fieldProps('stockQuantity')} />
-        </div>
-        <FormField
-          label="Image URL"
-          type="url"
-          required
-          placeholder="https://example.com/image.jpg"
-          {...fieldProps('imageUrl')}
-        />
+          <hr className="divider" />
+          <h3>Pricing &amp; offer</h3>
+          <div className="form-row">
+            <FormField label="Price (EGP)" required inputMode="decimal" placeholder="1250.00" {...fieldProps('price')} />
+            <div className="form-field">
+              <span>Offer</span>
+              <div className="segmented" role="group" aria-label="Offer type">
+                {DISCOUNT_TYPES.map((type) => (
+                  <button key={type.value} type="button" aria-pressed={values.discountType === type.value} onClick={() => setDiscountType(type.value)}>
+                    {type.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          {values.discountType !== 'none' && (
+            <FormField
+              label={values.discountType === 'percent' ? 'Discount (%)' : 'Discount amount (EGP)'}
+              required
+              inputMode="decimal"
+              placeholder={values.discountType === 'percent' ? '15' : '200'}
+              hint={finalPreview !== null && !errors.discountValue ? `Customers will pay ${formatPrice(finalPreview)}. The server calculates the final price.` : undefined}
+              {...fieldProps('discountValue')}
+            />
+          )}
 
-        <label className="checkbox-row">
-          <input type="checkbox" name="isActive" checked={values.isActive} onChange={handleChange} />
-          Active (visible in the store)
-        </label>
+          <label className="checkbox-row">
+            <input type="checkbox" name="isActive" checked={values.isActive} onChange={handleChange} />
+            Visible in the store
+          </label>
 
-        {status && <div className="status-box error" role="alert">{status}</div>}
+          {status && <Alert tone="error">{status}</Alert>}
 
-        <div className="purchase-row">
-          <button type="submit" disabled={saving}>
-            {saving ? 'Saving...' : isEdit ? 'Save changes' : 'Create product'}
-          </button>
-          <Link to="/admin/products" className="back-link">Cancel</Link>
-        </div>
-      </form>
+          <div className="form-actions">
+            <Link to="/admin/products" className="btn btn-ghost">Cancel</Link>
+            <button type="submit" className="btn" disabled={saving}>
+              {saving && <span className="spinner" aria-hidden="true" />}
+              {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create product'}
+            </button>
+          </div>
+        </form>
 
-      <aside className="panel cart-panel">
-        <h3>Preview</h3>
-        {previewUrl ? (
-          <img className="admin-preview" src={previewUrl} alt="Product preview" />
-        ) : (
-          <p className="empty-state">Enter a valid image URL to see a preview.</p>
-        )}
-        <strong>{values.name.trim() || 'Product name'}</strong>
-        <p className="muted">{values.description.trim() || 'Product description'}</p>
+        <section className="card stack">
+          <div>
+            <h3>Images</h3>
+            <p className="muted">The main image is shown on product cards. Shoppers can browse all images on the product page.</p>
+          </div>
+          {isEdit ? (
+            <ProductImageManager productId={product.id} images={images} onChange={setImages} />
+          ) : (
+            <Alert>Save the product first, then you can upload images.</Alert>
+          )}
+        </section>
+      </div>
+
+      <aside className="sticky-aside preview-card">
+        <span className="eyebrow">Store preview</span>
+        <article className={Number(values.stockQuantity) === 0 ? 'product-card is-out-of-stock' : 'product-card'} aria-hidden="true">
+          <div className="product-card-media">
+            {primary ? <img src={imageUrl(primary.url)} alt="" /> : <div className="image-placeholder"><Icon name="image" size={32} /></div>}
+            <div className="product-card-badges">
+              {Number(values.stockQuantity) === 0 && <span className="badge badge-dark">Out of stock</span>}
+              {values.discountType !== 'none' && values.discountValue && (
+                <span className="badge badge-sale">{values.discountType === 'percent' ? `-${values.discountValue}%` : 'Sale'}</span>
+              )}
+            </div>
+          </div>
+          <div className="product-card-body">
+            <span className="product-card-category">{category?.name ?? 'Category'}</span>
+            <h3 className="product-card-title">{values.name.trim() || 'Product name'}</h3>
+            <div className="product-card-footer">
+              {finalPreview !== null ? <Price price={Number(values.price)} finalPrice={finalPreview} /> : <span className="subtle">Price</span>}
+            </div>
+          </div>
+        </article>
+        {!values.isActive && <Alert tone="warning">Hidden products aren’t shown in the store.</Alert>}
       </aside>
     </div>
   )
 }
 
-function EditProductLoader({ productId }) {
-  const { token } = useStore()
-  const [product, setProduct] = useState(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    apiRequest(`/api/admin/products/${productId}`, { token })
-      .then(setProduct)
-      .catch((err) => setError(err.status === 404 ? 'This product no longer exists.' : err.message))
-  }, [productId, token])
-
-  if (error) {
-    return <div className="status-box error">{error}</div>
-  }
-
-  if (!product) {
-    return <p className="muted">Loading product...</p>
-  }
-
-  return (
-    <ProductForm
-      productId={productId}
-      initialValues={{
-        name: product.name,
-        description: product.description,
-        price: String(product.price),
-        stockQuantity: String(product.stockQuantity),
-        imageUrl: product.imageUrl,
-        isActive: product.isActive,
-      }}
-    />
-  )
-}
-
 function AdminProductFormPage({ productId }) {
+  const { token } = useStore()
+  const categoriesQuery = useApiQuery('/api/admin/categories', { token })
+  const productQuery = useApiQuery(productId ? `/api/admin/products/${productId}` : null, { token })
+  const categories = categoriesQuery.data
+  const product = productQuery.data
+  const failure = productQuery.error ?? categoriesQuery.error
+  const error = failure ? (failure.status === 404 ? 'This product no longer exists.' : failure.message) : ''
+
   return (
-    <AdminDashboard>
+    <AdminLayout>
       <div className="page">
-        <Link to="/admin/products" className="back-link">← Back to products</Link>
-        {productId ? (
-          <EditProductLoader productId={productId} />
+        <Link to="/admin/products" className="back-link"><Icon name="arrowLeft" size={16} /> Products</Link>
+        <div className="page-header">
+          <h1>{productId ? 'Edit product' : 'New product'}</h1>
+        </div>
+        {error ? (
+          <ErrorState message={error} />
+        ) : !categories || (productId && !product) ? (
+          <PageLoader label="Loading product…" />
         ) : (
-          <ProductForm initialValues={emptyProduct} />
+          <ProductForm key={productId ?? 'new'} product={product} categories={categories} />
         )}
       </div>
-    </AdminDashboard>
+    </AdminLayout>
   )
 }
 

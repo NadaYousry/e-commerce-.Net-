@@ -114,30 +114,53 @@ export function validateProduct(values) {
     stockQuantity = 'Stock must be a whole number between 0 and 100,000.'
   }
 
-  let imageUrl
-  const urlText = values.imageUrl.trim()
-  if (!urlText) {
-    imageUrl = 'Image URL is required.'
-  } else if (urlText.length > 2048) {
-    imageUrl = 'Image URL must be 2048 characters or fewer.'
-  } else {
-    try {
-      const url = new URL(urlText)
-      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-        imageUrl = 'Enter a full image URL starting with http:// or https://.'
-      }
-    } catch {
-      imageUrl = 'Enter a full image URL starting with http:// or https://.'
+  // Mirrors ProductPricing.Validate in the backend (which has the final say).
+  let discountValue
+  const discountText = String(values.discountValue).trim()
+  if (values.discountType !== 'none') {
+    if (!discountText) {
+      discountValue = 'Enter the discount value.'
+    } else if (!/^\d+(\.\d{1,2})?$/.test(discountText)) {
+      discountValue = 'Enter a number with up to 2 decimals.'
+    } else if (values.discountType === 'percent' && (Number(discountText) < 1 || Number(discountText) > 90)) {
+      discountValue = 'Percentage must be between 1 and 90.'
+    } else if (values.discountType === 'amount' && !price && (Number(discountText) <= 0 || Number(discountText) >= Number(priceText))) {
+      discountValue = 'Amount must be greater than 0 and less than the price.'
     }
   }
 
   return compact({
     name: checkText(values.name, 'Name', { min: 2, max: 200 }),
     description: checkText(values.description, 'Description', { min: 10, max: 2000 }),
+    categoryId: values.categoryId ? undefined : 'Choose a category.',
     price,
     stockQuantity,
-    imageUrl,
+    discountValue,
   })
+}
+
+// Mirrors CategoryUpsertRequest in Backend/ECommerce.Api/Controllers/CategoriesController.cs.
+export function validateCategory(values) {
+  return compact({
+    name: checkText(values.name, 'Name', { min: 2, max: 100 }),
+    description: checkText(values.description, 'Description', { max: 500, required: false }),
+  })
+}
+
+// Same price formula as the backend's ProductPricing, used only for the live admin preview.
+export function previewFinalPrice(price, discountType, discountValue) {
+  const base = Number(price)
+  const value = Number(discountValue)
+  if (!Number.isFinite(base) || base <= 0) {
+    return null
+  }
+  if (discountType === 'percent' && value > 0) {
+    return Math.round(base * (100 - value)) / 100
+  }
+  if (discountType === 'amount' && value > 0) {
+    return Math.max(0, base - value)
+  }
+  return base
 }
 
 export function validateCheckout(values) {

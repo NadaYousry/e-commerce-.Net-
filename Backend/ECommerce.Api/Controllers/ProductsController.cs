@@ -1,66 +1,28 @@
-using ECommerce.Api.Data;
+using ECommerce.Api.Services;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.Api.Controllers;
 
-public sealed record ProductResponse(
-    int Id,
-    string Name,
-    string Description,
-    decimal Price,
-    string CurrencyCode,
-    int StockQuantity,
-    string ImageUrl,
-    bool IsActive);
-
 [ApiController]
 [Route("api/[controller]")]
-public sealed class ProductsController(ECommerceDbContext dbContext) : ControllerBase
+public sealed class ProductsController(IProductCatalogService catalogService) : ControllerBase
 {
+    // GET /api/products?search=&categoryId=&minPrice=&maxPrice=&inStock=&onSale=&sort=
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<ProductResponse>>> GetProducts()
+    public async Task<ActionResult<IReadOnlyList<ProductListItemResponse>>> GetProducts([FromQuery] ProductQuery query)
     {
-        var products = await dbContext.Products
-            .AsNoTracking()
-            .Where(product => product.IsActive)
-            .OrderBy(product => product.Id)
-            .Select(product => new ProductResponse(
-                product.Id,
-                product.Name,
-                product.Description,
-                product.Price,
-                product.CurrencyCode,
-                product.StockQuantity,
-                product.ImageUrl,
-                product.IsActive))
-            .ToListAsync();
+        if (!ModelState.IsValid)
+        {
+            return ValidationProblem(ModelState);
+        }
 
-        return Ok(products);
+        return Ok(await catalogService.SearchAsync(query, includeInactive: false));
     }
 
     [HttpGet("{id:int}")]
-    public async Task<ActionResult<ProductResponse>> GetProduct(int id)
+    public async Task<ActionResult<ProductDetailsResponse>> GetProduct(int id)
     {
-        var product = await dbContext.Products
-            .AsNoTracking()
-            .Where(product => product.Id == id && product.IsActive)
-            .Select(product => new ProductResponse(
-                product.Id,
-                product.Name,
-                product.Description,
-                product.Price,
-                product.CurrencyCode,
-                product.StockQuantity,
-                product.ImageUrl,
-                product.IsActive))
-            .SingleOrDefaultAsync();
-
-        if (product is null)
-        {
-            return NotFound();
-        }
-
-        return Ok(product);
+        var product = await catalogService.GetDetailsAsync(id, includeInactive: false);
+        return product is null ? NotFound() : Ok(product);
     }
 }

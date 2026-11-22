@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { apiRequest } from '../api'
-import AdminDashboard from '../components/AdminDashboard'
+import AdminLayout from '../components/AdminLayout'
 import FormField from '../components/FormField'
 import { Link, useRouter } from '../router'
 import { useStore } from '../store'
@@ -108,12 +108,12 @@ function UserForm() {
 
 function AdminUserFormPage() {
   return (
-    <AdminDashboard>
+    <AdminLayout>
       <div className="page">
         <Link to="/admin/users" className="back-link">← Back to users</Link>
         <UserForm />
       </div>
-    </AdminDashboard>
+    </AdminLayout>
   )
 }
 

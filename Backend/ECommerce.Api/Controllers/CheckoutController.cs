@@ -37,19 +37,10 @@ public sealed class CheckoutController(ICheckoutService checkoutService, IWebHos
             return Unauthorized();
         }
 
-        try
-        {
-            var result = await checkoutService.CheckoutAsync(userId, request);
-            return CreatedAtAction(nameof(GetOrder), new { id = result.OrderId }, result);
-        }
-        catch (ArgumentException ex)
-        {
-            return Problem(title: ex.Message, statusCode: StatusCodes.Status400BadRequest);
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Problem(title: ex.Message, statusCode: StatusCodes.Status409Conflict);
-        }
+        // Business-rule failures (out of stock etc.) are thrown by the service and turned into
+        // ProblemDetails by ApiExceptionHandler.
+        var result = await checkoutService.CheckoutAsync(userId, request);
+        return CreatedAtAction(nameof(GetOrder), new { id = result.OrderId }, result);
     }
 
     [HttpGet("orders")]

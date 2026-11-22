@@ -15,20 +15,15 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        try
+        // Duplicate email / weak password come back as RequestValidationException,
+        // which ApiExceptionHandler turns into a 400 with field errors.
+        var response = await authService.RegisterAsync(request);
+        if (response is null)
         {
-            var response = await authService.RegisterAsync(request);
-            if (response is null)
-            {
-                return Problem(title: "Registration details are incomplete.", statusCode: StatusCodes.Status400BadRequest);
-            }
+            return Problem(title: "Registration details are incomplete.", statusCode: StatusCodes.Status400BadRequest);
+        }
 
-            return Created(string.Empty, response);
-        }
-        catch (RequestValidationException ex)
-        {
-            return ValidationProblem(new ValidationProblemDetails(ex.Errors));
-        }
+        return Created(string.Empty, response);
     }
 
     [HttpPost("login")]

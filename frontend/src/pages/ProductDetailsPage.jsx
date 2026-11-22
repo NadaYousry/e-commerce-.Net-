@@ -1,76 +1,123 @@
-import { useEffect, useState } from 'react'
-import { apiRequest, formatPrice } from '../api'
+import { useState } from 'react'
+import { discountLabel, formatPrice } from '../api'
+import { ErrorState, Skeleton } from '../components/ui/Feedback'
+import Icon from '../components/ui/Icon'
+import ImageCarousel from '../components/ui/ImageCarousel'
+import Price from '../components/ui/Price'
+import { useToast } from '../components/ui/Toast'
 import { Link } from '../router'
 import { useStore } from '../store'
+import { useApiQuery } from '../useApiQuery'
+
+function ProductDetailsSkeleton() {
+  return (
+    <div className="product-detail" aria-hidden="true">
+      <Skeleton height="auto" radius={18} style={{ aspectRatio: '1 / 1' }} />
+      <div className="product-detail-info">
+        <Skeleton width="30%" height={12} />
+        <Skeleton width="80%" height={36} />
+        <Skeleton width="40%" height={28} />
+        <Skeleton height={80} />
+        <Skeleton height={52} radius={999} />
+      </div>
+    </div>
+  )
+}
 
 function ProductDetailsPage({ productId }) {
-  const { addToCart } = useStore()
-  const [product, setProduct] = useState(null)
-  const [error, setError] = useState('')
+  const { addToCart, cart } = useStore()
+  const toast = useToast()
+  const { data: product, error, reload } = useApiQuery(`/api/products/${productId}`)
   const [quantity, setQuantity] = useState(1)
-  const [status, setStatus] = useState('')
 
-  useEffect(() => {
-    apiRequest(`/api/products/${productId}`)
-      .then(setProduct)
-      .catch((err) => setError(err.message))
-  }, [productId])
-
-  function handleAdd() {
-    addToCart(product, quantity)
-    setStatus(`${quantity} × ${product.name} added to cart.`)
-    setQuantity(1)
-  }
+  const backLink = <Link to="/" className="back-link"><Icon name="arrowLeft" size={16} /> Back to shop</Link>
 
   if (error) {
     return (
       <div className="page">
-        <Link to="/" className="back-link">← Back to products</Link>
-        <div className="panel">
-          <h2>Product not available</h2>
-          <p className="muted">{error}</p>
-        </div>
+        {backLink}
+        {error.status === 404 ? (
+          <ErrorState title="Product not found" message="This product doesn’t exist or is no longer available." />
+        ) : (
+          <ErrorState title="Couldn’t load this product" message={error.message} onRetry={reload} />
+        )}
       </div>
     )
   }
 
   if (!product) {
-    return <p className="muted">Loading product...</p>
+    return <div className="page">{backLink}<ProductDetailsSkeleton /></div>
   }
 
-  const outOfStock = product.stockQuantity === 0
+  const inCart = cart.find((item) => item.productId === product.id)?.quantity ?? 0
+  const canAdd = Math.max(0, product.stockQuantity - inCart)
+  const outOfStock = !product.isInStock
+  const lowStock = !outOfStock && product.stockQuantity <= 5
+
+  function handleAdd() {
+    addToCart(product, quantity)
+    toast.success(`${quantity} × ${product.name} added to your cart.`)
+    setQuantity(1)
+  }
 
   return (
     <div className="page">
-      <Link to="/" className="back-link">← Back to products</Link>
+      {backLink}
 
-      {status && (
-        <div className="status-box">
-          {status} <Link to="/cart">View cart</Link>
-        </div>
-      )}
+      <div className="product-detail">
+        <ImageCarousel images={product.images} alt={product.name} />
 
-      <section className="panel product-details">
-        <img src={product.imageUrl} alt={product.name} />
+        <div className="product-detail-info">
+          <div className="row">
+            <Link to={`/?categoryId=${product.category.id}`} className="eyebrow">{product.category.name}</Link>
+            {product.isOnSale && <span className="badge badge-sale">{discountLabel(product)}</span>}
+            {outOfStock && <span className="badge badge-dark">Out of stock</span>}
+          </div>
 
-        <div className="product-info">
-          <h2>{product.name}</h2>
-          <p className="product-price">{formatPrice(product.price)}</p>
-          <p className="muted">{product.description}</p>
-          <p>{outOfStock ? 'Out of stock' : `${product.stockQuantity} in stock`}</p>
+          <h1>{product.name}</h1>
+          <Price price={product.price} finalPrice={product.finalPrice} size="lg" />
+          {product.isOnSale && (
+            <p className="muted">You save {formatPrice(product.price - product.finalPrice)}.</p>
+          )}
 
-          {!outOfStock && (
+          <p className="product-detail-description">{product.description}</p>
+
+          <span className="stock-line">
+            <span className={`stock-dot ${outOfStock ? 'is-out' : lowStock ? 'is-low' : ''}`} aria-hidden="true" />
+            {outOfStock ? 'Currently out of stock' : lowStock ? `Only ${product.stockQuantity} left` : 'In stock, ready to ship'}
+          </span>
+
+          {outOfStock ? (
+            <button type="button" className="btn btn-lg" disabled>Sold out</button>
+          ) : (
             <div className="purchase-row">
-              <div className="qty-controls">
-                <button type="button" onClick={() => setQuantity((q) => Math.max(1, q - 1))}>-</button>
-                <span>{quantity}</span>
-                <button type="button" onClick={() => setQuantity((q) => Math.min(product.stockQuantity, q + 1))}>+</button>
+              <div className="qty-stepper" role="group" aria-label="Quantity">
+                <button type="button" onClick={() => setQuantity((q) => Math.max(1, q - 1))} disabled={quantity <= 1} aria-label="Decrease quantity">
+                  <Icon name="minus" size={16} />
+                </button>
+                <output aria-live="polite">{quantity}</output>
+                <button type="button" onClick={() => setQuantity((q) => Math.min(canAdd, q + 1))} disabled={quantity >= canAdd} aria-label="Increase quantity">
+                  <Icon name="plus" size={16} />
+                </button>
               </div>
-              <button type="button" onClick={handleAdd}>Add to cart</button>
+              <button type="button" className="btn btn-lg" onClick={handleAdd} disabled={canAdd === 0}>
+                <Icon name="bag" size={18} /> {canAdd === 0 ? 'All stock is in your cart' : 'Add to cart'}
+              </button>
             </div>
           )}
+
+          {inCart > 0 && (
+            <p className="muted">
+              {inCart} in your cart · <Link to="/cart" className="link">View cart</Link>
+            </p>
+          )}
+
+          <div className="perks">
+            <div><Icon name="truck" size={18} /> Delivery across Egypt in 2–5 days</div>
+            <div><Icon name="shield" size={18} /> Secure checkout, pay by card or cash on delivery</div>
+          </div>
         </div>
-      </section>
+      </div>
     </div>
   )
 }

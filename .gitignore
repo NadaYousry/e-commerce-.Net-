@@ -6,3 +6,5 @@
 .vs/
 .idea/
 **/secrets.json
+# Uploaded product images (local file storage)
+**/uploads/

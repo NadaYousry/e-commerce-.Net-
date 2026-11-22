@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiRequest } from '../api'
-import AdminDashboard from '../components/AdminDashboard'
+import AdminLayout from '../components/AdminLayout'
 import { Link, useRouter } from '../router'
 import { useStore } from '../store'
 
@@ -133,9 +133,9 @@ function AdminUsersList() {
 
 function AdminUsersPage() {
   return (
-    <AdminDashboard>
+    <AdminLayout>
       <AdminUsersList />
-    </AdminDashboard>
+    </AdminLayout>
   )
 }
 

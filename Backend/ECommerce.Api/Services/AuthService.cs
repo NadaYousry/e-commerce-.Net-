@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.ComponentModel.DataAnnotations;
 using ECommerce.Api.Entities;
 using Microsoft.AspNetCore.Identity;
@@ -15,6 +16,8 @@ public sealed record RegisterRequest
     [RegularExpression(ValidationRules.EmailPattern, ErrorMessage = "Enter a valid email address, e.g. name@example.com.")]
     public string Email { get; set; } = string.Empty;
 
+    // Passwords are compared exactly as typed, so they skip the global trimming converter.
+    [JsonConverter(typeof(RawStringConverter))]
     [Required(ErrorMessage = "Password is required.")]
     [StringLength(100, MinimumLength = ValidationRules.PasswordMinLength, ErrorMessage = "Password must be between 8 and 100 characters.")]
     public string Password { get; set; } = string.Empty;
@@ -26,6 +29,8 @@ public sealed record LoginRequest
     [RegularExpression(ValidationRules.EmailPattern, ErrorMessage = "Enter a valid email address, e.g. name@example.com.")]
     public string Email { get; set; } = string.Empty;
 
+    // Passwords are compared exactly as typed, so they skip the global trimming converter.
+    [JsonConverter(typeof(RawStringConverter))]
     [Required(ErrorMessage = "Password is required.")]
     public string Password { get; set; } = string.Empty;
 }
