@@ -15,6 +15,7 @@ import CheckoutPage from './pages/CheckoutPage'
 import HomePage from './pages/HomePage'
 import OrderDetailsPage from './pages/OrderDetailsPage'
 import OrdersPage from './pages/OrdersPage'
+import PaymentResultPage from './pages/PaymentResultPage'
 import ProductDetailsPage from './pages/ProductDetailsPage'
 import { Link, useRouter } from './router'
 import { useStore } from './store'
@@ -60,6 +61,11 @@ function renderStorePage(pathname) {
   const orderMatch = pathname.match(/^\/orders\/(\d+)\/?$/)
   if (orderMatch) {
     return <OrderDetailsPage key={orderMatch[1]} orderId={orderMatch[1]} />
+  }
+
+  const paymentMatch = pathname.match(/^\/orders\/(\d+)\/payment\/?$/)
+  if (paymentMatch) {
+    return <PaymentResultPage key={paymentMatch[1]} orderId={paymentMatch[1]} />
   }
 
   switch (pathname) {

@@ -69,7 +69,7 @@ public sealed class AdminStatsController(ECommerceDbContext dbContext, IOrderSer
         // Revenue = orders whose payment succeeded (cards when paid, cash once delivered); refunds excluded.
         // SQLite can't SUM decimals stored as TEXT, so the (small) list of totals is summed in memory.
         var paidTotals = await dbContext.Orders
-            .Where(order => order.Payments.Any(payment => payment.PaymentStatus == PaymentStatus.Succeeded))
+            .Where(order => order.PaymentStatus == PaymentStatus.Succeeded)
             .Select(order => order.Total)
             .ToListAsync();
 

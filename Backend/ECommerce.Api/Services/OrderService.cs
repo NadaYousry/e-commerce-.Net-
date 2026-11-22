@@ -167,6 +167,7 @@ public sealed class OrderService(ECommerceDbContext dbContext) : IOrderService
 
         var now = DateTimeOffset.UtcNow;
         var payments = await dbContext.Payments.Where(payment => payment.OrderId == orderId).ToListAsync();
+        var wasPaid = payments.Any(payment => payment.PaymentStatus == PaymentStatus.Succeeded);
 
         if (newStatus == OrderStatus.Cancelled)
         {
@@ -208,6 +209,20 @@ public sealed class OrderService(ECommerceDbContext dbContext) : IOrderService
             }
         }
 
+        // Keep the order's own payment status in step with its attempts, in the same transaction.
+        PaymentStatus? orderPaymentStatus = newStatus switch
+        {
+            OrderStatus.Cancelled => wasPaid ? PaymentStatus.Refunded : PaymentStatus.Cancelled,
+            OrderStatus.Delivered when payments.Any(p => p.PaymentStatus == PaymentStatus.Succeeded) => PaymentStatus.Succeeded,
+            _ => null,
+        };
+        if (orderPaymentStatus is { } paymentStatus)
+        {
+            await dbContext.Orders
+                .Where(order => order.Id == orderId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(order => order.PaymentStatus, paymentStatus));
+        }
+
         dbContext.OrderStatusHistory.Add(new OrderStatusHistory { OrderId = orderId, Status = newStatus, ChangedAtUtc = now, ChangedByUserId = actorId });
         await dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
@@ -231,7 +246,7 @@ public sealed class OrderService(ECommerceDbContext dbContext) : IOrderService
                 order.PaymentMethod,
                 order.Total,
                 order.CurrencyCode,
-                LatestPayment = order.Payments.OrderByDescending(payment => payment.Id).Select(payment => (PaymentStatus?)payment.PaymentStatus).FirstOrDefault(),
+                order.PaymentStatus,
                 ItemCount = order.Items.Sum(item => item.Quantity),
                 FirstItem = order.Items.OrderBy(item => item.Id).Select(item => new
                 {
@@ -246,7 +261,7 @@ public sealed class OrderService(ECommerceDbContext dbContext) : IOrderService
             row.Id,
             row.CreatedAtUtc,
             row.OrderStatus,
-            row.LatestPayment ?? PaymentStatus.Pending,
+            row.PaymentStatus,
             row.PaymentMethod,
             row.ItemCount,
             row.Total,
@@ -281,12 +296,12 @@ public sealed class OrderService(ECommerceDbContext dbContext) : IOrderService
             .ToDictionaryAsync(image => image.ProductId, image => image.Url);
 
         var payments = order.Payments.OrderBy(payment => payment.Id).ToList();
-        var paymentStatus = payments.LastOrDefault()?.PaymentStatus ?? PaymentStatus.Pending;
+        var paymentInProgress = payments.Any(payment => payment.PaymentMethod == PaymentMethod.MockCard && payment.PaymentStatus == PaymentStatus.Pending);
 
         return new OrderDetailsResponse(
             order.Id,
             order.OrderStatus,
-            paymentStatus,
+            order.PaymentStatus,
             order.PaymentMethod,
             order.Subtotal,
             order.DiscountTotal,
@@ -318,7 +333,7 @@ public sealed class OrderService(ECommerceDbContext dbContext) : IOrderService
                 payment.CreatedAtUtc,
                 payment.ProcessedAtUtc)).ToList(),
             order.StatusHistory.OrderBy(history => history.Id).Select(history => new StatusHistoryResponse(history.Status, history.ChangedAtUtc)).ToList(),
-            CanPay: !forAdmin && order.OrderStatus == OrderStatus.Pending && order.PaymentMethod == PaymentMethod.MockCard,
+            CanPay: !forAdmin && order.OrderStatus == OrderStatus.Pending && order.PaymentMethod == PaymentMethod.MockCard && !paymentInProgress,
             CanCancel: !forAdmin && OrderStatusRules.CustomerCanCancel(order.OrderStatus),
             NextStatuses: forAdmin ? OrderStatusRules.NextStatusesForAdmin(order.OrderStatus) : [],
             Customer: forAdmin ? new OrderCustomerResponse(order.User.Id, order.User.DisplayName, order.User.Email ?? string.Empty) : null);

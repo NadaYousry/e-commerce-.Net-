@@ -169,10 +169,14 @@ public sealed class CheckoutServiceTests : SqliteTestBase
             [new CheckoutLineRequest(product.Id, 1)], Address, PaymentMethod.MockCard, Card(DeclinedCard)));
         await context.Products.Where(p => p.Id == product.Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.StockQuantity, 0));
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() => service.PayAsync(user.Id, placed.Id, Card(GoodCard)));
+        var retried = await service.PayAsync(user.Id, placed.Id, Card(GoodCard));
 
-        Assert.Single(await context.Payments.ToListAsync()); // only the original declined attempt
-        Assert.Equal(OrderStatus.Pending, await context.Orders.Where(o => o.Id == placed.Id).Select(o => o.OrderStatus).SingleAsync());
+        // The attempt is refused before the card is charged and recorded as failed, with the reason.
+        Assert.Equal([PaymentStatus.Failed, PaymentStatus.Failed], retried.Payments.Select(p => p.PaymentStatus));
+        Assert.Contains("no longer has enough stock", retried.Payments[^1].FailureReason);
+        Assert.Equal(OrderStatus.Pending, retried.OrderStatus);
+        Assert.Equal(PaymentStatus.Failed, retried.PaymentStatus);
+        Assert.Equal(0, await StockOf(context, product.Id));
     }
 
     [Fact]

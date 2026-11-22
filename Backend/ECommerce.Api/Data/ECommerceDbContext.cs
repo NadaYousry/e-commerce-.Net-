@@ -86,6 +86,9 @@ public sealed class ECommerceDbContext(
         {
             entity.Property(order => order.OrderStatus).HasConversion<string>().HasMaxLength(32);
             entity.Property(order => order.PaymentMethod).HasConversion<string>().HasMaxLength(32);
+            entity.Property(order => order.PaymentStatus).HasConversion<string>().HasMaxLength(32).HasDefaultValue(PaymentStatus.Pending);
+            // One order per checkout attempt of a customer: the database itself rejects a duplicate.
+            entity.HasIndex(order => new { order.UserId, order.CheckoutId }).IsUnique().HasFilter("\"CheckoutId\" IS NOT NULL");
             entity.Property(order => order.CurrencyCode).HasMaxLength(3).HasDefaultValue("EGP").IsRequired();
             entity.Property(order => order.Subtotal).HasPrecision(18, 2);
             entity.Property(order => order.DiscountTotal).HasPrecision(18, 2);
@@ -131,6 +134,10 @@ public sealed class ECommerceDbContext(
             entity.HasIndex(payment => payment.OrderId, "IX_Payments_OrderId_Succeeded")
                 .IsUnique()
                 .HasFilter("\"PaymentStatus\" = 'Succeeded'");
+            // At most one attempt in progress per order, so two "Pay" requests can't charge the card twice.
+            entity.HasIndex(payment => payment.OrderId, "IX_Payments_OrderId_Pending")
+                .IsUnique()
+                .HasFilter("\"PaymentStatus\" = 'Pending'");
         });
 
         builder.Entity<OrderStatusHistory>(entity =>

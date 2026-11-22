@@ -46,7 +46,8 @@ export function paymentLabel(status, method) {
   if (status === 'Pending' && method === 'CashOnDelivery') return 'Pay on delivery'
   return {
     Pending: 'Awaiting payment',
-    Succeeded: 'Paid',
+    // Stored by the API as "Succeeded"; shown as "Successful".
+    Succeeded: 'Successful',
     Failed: 'Payment failed',
     Refunded: 'Refunded',
     Cancelled: 'Payment cancelled',

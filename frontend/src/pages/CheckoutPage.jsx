@@ -35,6 +35,9 @@ function CheckoutForm() {
   const { values, errors, handleChange, handleBlur, validateAll, applyServerError } = form
   const [status, setStatus] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  // One id per visit to the checkout page. If the same order is submitted twice (double click, retry after a
+  // network error), the server sees the same id and returns the existing order instead of creating another.
+  const [checkoutId] = useState(() => crypto.randomUUID())
 
   async function handleCheckout(event) {
     event.preventDefault()
@@ -63,13 +66,14 @@ function CheckoutForm() {
           },
           paymentMethod: values.paymentMethod,
           card: values.paymentMethod === 'MockCard' ? toCardPayload(values) : null,
+          checkoutId,
         },
       })
 
-      // The order exists even if the card was declined: the server emptied the cart into the order,
-      // which can be paid again from its page.
+      // The order exists even if the card was declined: the server emptied the cart into the order.
+      // The result page shows success, or the failure reason with a form to try again.
       await refreshCart()
-      navigate(`/orders/${order.id}?placed=1`, { replace: true })
+      navigate(`/orders/${order.id}/payment`, { replace: true })
     } catch (error) {
       setStatus(applyServerError(withCardFieldErrors(error)))
       if (error.status === 409 || error.status === 400) {

@@ -241,6 +241,7 @@ public sealed class CartTests : IDisposable
         {
             address = new { fullName = "Hana H", phoneNumber = "+201000000002", country = "Egypt", city = "Cairo", streetAddress = "3 Nile St" },
             paymentMethod = "CashOnDelivery",
+            checkoutId = Guid.NewGuid(),
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

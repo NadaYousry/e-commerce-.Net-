@@ -144,6 +144,7 @@ public sealed class AuthorizationTests : IDisposable
             items = new[] { new { productId, quantity = 99 } },
             address = new { fullName = "  Alice Smith ", phoneNumber = "+201000000000", country = "Egypt", city = " Cairo ", streetAddress = "1 Nile St", buildingApartmentDetails = " " },
             paymentMethod = "CashOnDelivery",
+            checkoutId = Guid.NewGuid(),
             // Attempted tampering: these fields don't exist on CheckoutRequest and are ignored.
             total = 1,
             deliveryFee = 0,
@@ -184,6 +185,7 @@ public sealed class AuthorizationTests : IDisposable
         {
             address = new { fullName = "Carol C", phoneNumber = "+201000000001", country = "Egypt", city = "Giza", streetAddress = "2 Pyramid Rd" },
             paymentMethod = "CashOnDelivery",
+            checkoutId = Guid.NewGuid(),
         });
         var order = (await placed.Content.ReadFromJsonAsync<OrderDetailsResponse>(Json))!;
 

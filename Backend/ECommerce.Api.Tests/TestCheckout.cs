@@ -4,6 +4,7 @@ using ECommerce.Api.Entities;
 using ECommerce.Api.Features.Carts;
 using ECommerce.Api.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
 namespace ECommerce.Api.Tests;
@@ -13,27 +14,52 @@ public sealed record CartCheckout(
     IReadOnlyList<CheckoutLineRequest> Items,
     CheckoutAddressRequest Address,
     PaymentMethod PaymentMethod,
-    CardDetailsRequest? Card = null);
+    CardDetailsRequest? Card = null,
+    Guid? CheckoutId = null);
+
+/// <summary>A clock the test can move forward.</summary>
+public sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = start;
+    public override DateTimeOffset GetUtcNow() => Now;
+}
+
+/// <summary>A gateway whose behaviour each test decides (succeed, decline, throw, run code mid-charge).</summary>
+public sealed class ScriptedGateway(Func<PaymentCharge, Task<PaymentGatewayResult>> charge) : IPaymentGateway
+{
+    public List<PaymentCharge> Charges { get; } = [];
+
+    public Task<PaymentGatewayResult> ChargeAsync(PaymentCharge request, CancellationToken cancellationToken = default)
+    {
+        Charges.Add(request);
+        return charge(request);
+    }
+
+    public static ScriptedGateway Succeeding() => new(_ => Task.FromResult(new PaymentGatewayResult(true, null, "ref_ok")));
+}
 
 public static class TestCheckout
 {
     public static CartService CartService(ECommerceDbContext context) =>
         new(context, new OrderPricingService(context, TestData.Delivery()), TimeProvider.System);
 
-    public static CheckoutService CreateService(ECommerceDbContext context) =>
+    public static CheckoutService CreateService(ECommerceDbContext context, IPaymentGateway? gateway = null, TimeProvider? time = null) =>
         new(context,
             new OrderPricingService(context, TestData.Delivery()),
-            new MockPaymentGateway(),
+            gateway ?? new MockPaymentGateway(),
             new OrderService(context),
             CartService(context),
-            Options.Create(new PaymentOptions { MockGatewayEnabled = true }));
+            Options.Create(new PaymentOptions { MockGatewayEnabled = true, PendingAttemptTimeoutMinutes = 10 }),
+            time ?? TimeProvider.System,
+            NullLogger<CheckoutService>.Instance);
 
     /// <summary>Checkout reads the customer's cart from the database, so tests fill the cart first.</summary>
     public static async Task<OrderDetailsResponse> PlaceWithCartAsync(
         this CheckoutService service, ECommerceDbContext context, Guid userId, CartCheckout checkout)
     {
         await FillCartAsync(context, userId, checkout.Items);
-        return await service.PlaceOrderAsync(userId, new CheckoutRequest(checkout.Address, checkout.PaymentMethod, checkout.Card));
+        return await service.PlaceOrderAsync(userId, new CheckoutRequest(
+            checkout.Address, checkout.PaymentMethod, checkout.Card, checkout.CheckoutId ?? Guid.NewGuid()));
     }
 
     public static async Task FillCartAsync(ECommerceDbContext context, Guid userId, IEnumerable<CheckoutLineRequest> items)

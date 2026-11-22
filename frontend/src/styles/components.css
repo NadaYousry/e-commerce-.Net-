@@ -1086,3 +1086,71 @@ a.order-card:hover {
   align-items: center;
   gap: 10px;
 }
+
+/* ---------- Payment result (success / failure screens) ---------- */
+.result-page {
+  max-width: 980px;
+  margin-inline: auto;
+}
+
+.result-hero {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: clamp(28px, 5vw, 48px) 20px;
+  text-align: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.result-hero h1 {
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+}
+
+.result-text {
+  display: grid;
+  gap: 6px;
+  max-width: 520px;
+}
+
+.result-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--color-info-soft);
+  color: var(--color-info);
+}
+
+.result-hero.is-success .result-icon {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.result-hero.is-danger .result-icon {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.result-hero.is-neutral .result-icon {
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+}
+
+.result-reason {
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+  font-weight: 500;
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}

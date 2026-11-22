@@ -200,6 +200,9 @@ namespace ECommerce.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
 
+                    b.Property<Guid?>("CheckoutId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("City")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -243,6 +246,13 @@ namespace ECommerce.Api.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PaymentStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("Pending");
+
                     b.Property<string>("PhoneNumber")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -267,6 +277,10 @@ namespace ECommerce.Api.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OrderStatus");
+
+                    b.HasIndex("UserId", "CheckoutId")
+                        .IsUnique()
+                        .HasFilter("\"CheckoutId\" IS NOT NULL");
 
                     b.HasIndex("UserId", "CreatedAtUtc");
 
@@ -392,6 +406,10 @@ namespace ECommerce.Api.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OrderId");
+
+                    b.HasIndex(new[] { "OrderId" }, "IX_Payments_OrderId_Pending")
+                        .IsUnique()
+                        .HasFilter("\"PaymentStatus\" = 'Pending'");
 
                     b.HasIndex(new[] { "OrderId" }, "IX_Payments_OrderId_Succeeded")
                         .IsUnique()

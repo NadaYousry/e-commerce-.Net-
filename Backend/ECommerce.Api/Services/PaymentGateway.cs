@@ -30,7 +30,11 @@ public sealed record CardDetailsRequest
     public string HolderName { get; init; } = string.Empty;
 }
 
-public sealed record PaymentCharge(decimal Amount, string CurrencyCode, string CardNumber, int ExpiryMonth, int ExpiryYear, string Cvc);
+/// <param name="IdempotencyKey">
+/// Unique per payment attempt. Real gateways (Stripe, Paymob...) accept such a key and never charge the same key
+/// twice, so a retried network call can't double-charge. The mock ignores it.
+/// </param>
+public sealed record PaymentCharge(decimal Amount, string CurrencyCode, string CardNumber, int ExpiryMonth, int ExpiryYear, string Cvc, string IdempotencyKey);
 
 public sealed record PaymentGatewayResult(bool Succeeded, string? FailureReason, string? Reference);
 
@@ -67,6 +71,12 @@ public sealed class PaymentOptions
 {
     /// <summary>The mock gateway accepts fake cards, so it must be switched on explicitly (Development does).</summary>
     public bool MockGatewayEnabled { get; set; }
+
+    /// <summary>
+    /// An attempt still "Pending" after this long means the server stopped mid-payment (crash, restart).
+    /// It is then marked Failed so the customer can try again instead of being blocked forever.
+    /// </summary>
+    public int PendingAttemptTimeoutMinutes { get; set; } = 10;
 }
 
 public static class CardValidator

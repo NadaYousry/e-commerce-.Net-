@@ -1,7 +1,5 @@
-import { useState } from 'react'
 import { apiRequest, formatDate, formatPrice } from '../api'
-import { emptyCard, toCardPayload, withCardFieldErrors } from '../cardPayment'
-import CardFields from '../components/CardFields'
+import RetryPayment from '../components/RetryPayment'
 import { AddressBlock, DeliveryTracker, OrderItems, OrderTotals, PaymentAttempts, PaymentBadge, StatusBadge } from '../components/OrderParts'
 import { useConfirm } from '../components/ui/ConfirmDialog'
 import { Alert, EmptyState, ErrorState, PageLoader } from '../components/ui/Feedback'
@@ -11,8 +9,6 @@ import { PAYMENT_METHOD_LABELS } from '../orderStatus'
 import { Link, useRouter } from '../router'
 import { useStore } from '../store'
 import { useApiQuery } from '../useApiQuery'
-import { useForm } from '../useForm'
-import { validateCard } from '../validation'
 
 const HEADLINES = {
   Confirmed: 'Thank you for your order',
@@ -23,56 +19,12 @@ const HEADLINES = {
   Cancelled: 'Order cancelled',
 }
 
-function RetryPayment({ order, onPaid }) {
-  const { token } = useStore()
-  const toast = useToast()
-  const form = useForm({ ...emptyCard, cardName: order.fullName }, validateCard)
-  const [status, setStatus] = useState('')
-  const [paying, setPaying] = useState(false)
-
-  async function handleSubmit(event) {
-    event.preventDefault()
-    setStatus('')
-    if (!form.validateAll(event.currentTarget)) {
-      return
-    }
-
-    setPaying(true)
-    try {
-      const updated = await apiRequest(`/api/orders/${order.id}/payments`, { method: 'POST', token, body: { card: toCardPayload(form.values) } })
-      onPaid(updated)
-      if (updated.paymentStatus === 'Succeeded') {
-        toast.success('Payment received. Your order is confirmed!')
-      } else {
-        const reason = updated.payments.at(-1)?.failureReason
-        setStatus(`The payment didn’t go through. ${reason ?? ''} You can try another card.`)
-      }
-    } catch (error) {
-      setStatus(form.applyServerError(withCardFieldErrors(error)))
-    } finally {
-      setPaying(false)
-    }
-  }
-
-  return (
-    <form className="form-grid" onSubmit={handleSubmit} noValidate>
-      <CardFields form={form} onUseTestCard={(number) => form.handleChange({ target: { name: 'cardNumber', value: number, type: 'text' } })} />
-      {status && <Alert tone="error">{status}</Alert>}
-      <button type="submit" className="btn btn-lg" disabled={paying}>
-        {paying && <span className="spinner" aria-hidden="true" />}
-        {paying ? 'Processing payment…' : <><Icon name="lock" size={17} /> Pay {formatPrice(order.total)}</>}
-      </button>
-    </form>
-  )
-}
-
 function OrderDetailsPage({ orderId }) {
   const { token, user } = useStore()
-  const { search } = useRouter()
+  const { navigate } = useRouter()
   const confirm = useConfirm()
   const toast = useToast()
   const { data: order, error, reload, setData: setOrder } = useApiQuery(user ? `/api/orders/${orderId}` : null, { token })
-  const justPlaced = new URLSearchParams(search).get('placed') === '1'
 
   const back = <Link to="/orders" className="back-link"><Icon name="arrowLeft" size={16} /> All orders</Link>
 
@@ -124,7 +76,8 @@ function OrderDetailsPage({ orderId }) {
   }
 
   const lastAttempt = order.payments.at(-1)
-  const paymentFailed = order.canPay && lastAttempt?.paymentStatus === 'Failed'
+  const paymentFailed = order.canPay && order.paymentStatus === 'Failed'
+  const paymentInProgress = order.orderStatus === 'Pending' && order.paymentMethod === 'MockCard' && !order.canPay
 
   return (
     <div className="page">
@@ -142,12 +95,9 @@ function OrderDetailsPage({ orderId }) {
         </div>
       </div>
 
-      {justPlaced && order.orderStatus === 'Confirmed' && (
-        <Alert tone="success">
-          <strong>Your order is confirmed.</strong>{' '}
-          {order.paymentMethod === 'CashOnDelivery'
-            ? `Please have ${formatPrice(order.total)} ready for the courier.`
-            : `We charged ${formatPrice(order.total)} to your card ending ${lastAttempt?.cardLast4}.`}
+      {paymentInProgress && (
+        <Alert>
+          A payment for this order is being processed. <button type="button" className="link" onClick={reload}>Refresh</button>
         </Alert>
       )}
 
@@ -163,7 +113,8 @@ function OrderDetailsPage({ orderId }) {
               </p>
             </div>
           </div>
-          <RetryPayment order={order} onPaid={setOrder} />
+          {/* The result page shows the outcome (success screen, or the failure reason and another try). */}
+          <RetryPayment order={order} onResult={(updated) => { setOrder(updated); navigate(`/orders/${order.id}/payment`) }} />
         </section>
       )}
 
