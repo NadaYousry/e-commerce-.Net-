@@ -2,6 +2,8 @@ using ECommerce.Api.Data;
 using ECommerce.Api.Domain;
 using ECommerce.Api.Entities;
 using ECommerce.Api.Features.Carts;
+using ECommerce.Api.Features.Notifications;
+using ECommerce.Api.Infrastructure.Email;
 using ECommerce.Api.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -43,13 +45,23 @@ public static class TestCheckout
     public static CartService CartService(ECommerceDbContext context) =>
         new(context, new OrderPricingService(context), TimeProvider.System);
 
+    /// <summary>The real email service, writing to the test database's outbox (nothing is ever sent).</summary>
+    public static NotificationEmails Emails(ECommerceDbContext context)
+    {
+        var options = Options.Create(new EmailOptions());
+        return new(context, new EmailTemplateRenderer(options, TimeProvider.System), options, TimeProvider.System, NullLogger<NotificationEmails>.Instance);
+    }
+
+    public static OrderService OrderService(ECommerceDbContext context) => new(context, Emails(context));
+
     public static CheckoutService CreateService(ECommerceDbContext context, IPaymentGateway? gateway = null, TimeProvider? time = null) =>
         new(context,
             new OrderPricingService(context),
             gateway ?? new MockPaymentGateway(),
-            new OrderService(context),
+            OrderService(context),
             CartService(context),
             new CountryDeliveryFeeCalculator(context),
+            Emails(context),
             Options.Create(new PaymentOptions { MockGatewayEnabled = true, PendingAttemptTimeoutMinutes = 10 }),
             time ?? TimeProvider.System,
             NullLogger<CheckoutService>.Instance);

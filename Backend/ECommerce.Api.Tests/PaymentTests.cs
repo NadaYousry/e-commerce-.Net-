@@ -88,7 +88,7 @@ public sealed class PaymentTests : SqliteTestBase
         Assert.Contains("already being processed", error.Message);
         Assert.Single(gateway.Charges); // only the original attempt reached the gateway
         // While an attempt is in progress the order page hides the "Pay" form.
-        Assert.False((await new OrderService(context).GetForCustomerAsync(user.Id, order.Id)).CanPay);
+        Assert.False((await TestCheckout.OrderService(context).GetForCustomerAsync(user.Id, order.Id)).CanPay);
     }
 
     [Fact]

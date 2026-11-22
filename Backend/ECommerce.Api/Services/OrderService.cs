@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using ECommerce.Api.Data;
 using ECommerce.Api.Entities;
+using ECommerce.Api.Features.Notifications;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.Api.Services;
@@ -78,7 +79,7 @@ public interface IOrderService
     Task<OrderDetailsResponse> UpdateStatusByAdminAsync(Guid adminId, int orderId, OrderStatus newStatus);
 }
 
-public sealed class OrderService(ECommerceDbContext dbContext) : IOrderService
+public sealed class OrderService(ECommerceDbContext dbContext, INotificationEmails notificationEmails) : IOrderService
 {
     public Task<IReadOnlyList<OrderSummaryResponse>> ListForCustomerAsync(Guid userId) =>
         ListAsync(dbContext.Orders.Where(order => order.UserId == userId), includeCustomer: false);
@@ -225,6 +226,12 @@ public sealed class OrderService(ECommerceDbContext dbContext) : IOrderService
 
         dbContext.OrderStatusHistory.Add(new OrderStatusHistory { OrderId = orderId, Status = newStatus, ChangedAtUtc = now, ChangedByUserId = actorId });
         await dbContext.SaveChangesAsync();
+        if (newStatus == OrderStatus.Cancelled)
+        {
+            // Built from the data saved just above (refund recorded, status Cancelled), in the same transaction.
+            await notificationEmails.QueueOrderCancellationAsync(orderId);
+        }
+
         await transaction.CommitAsync();
     }
 

@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations;
 using ECommerce.Api.Data;
 using ECommerce.Api.Entities;
 using ECommerce.Api.Features.Carts;
+using ECommerce.Api.Features.Notifications;
 using Microsoft.AspNetCore.Identity;
 
 namespace ECommerce.Api.Services;
@@ -65,6 +66,7 @@ public sealed class AuthService(
     IJwtTokenService jwtTokenService,
     ECommerceDbContext dbContext,
     ICartService cartService,
+    INotificationEmails notificationEmails,
     ILogger<AuthService> logger) : IAuthService
 {
     // Public sign-up always creates a Customer. The request has no role field, so a role can't be over-posted;
@@ -109,6 +111,8 @@ public sealed class AuthService(
             throw new InvalidOperationException($"Could not assign the Customer role: {string.Join(" ", roleResult.Errors.Select(e => e.Description))}");
         }
 
+        // Queued in the same transaction: the welcome email exists only if the account does.
+        await notificationEmails.QueueWelcomeAsync(user.Id);
         await transaction.CommitAsync();
 
         // A visitor who shopped first and then registered keeps the cart they built.

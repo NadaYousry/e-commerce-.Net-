@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using ECommerce.Api.Data;
 using ECommerce.Api.Entities;
 using ECommerce.Api.Features.Carts;
+using ECommerce.Api.Features.Notifications;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -86,6 +87,7 @@ public sealed class CheckoutService(
     IOrderService orderService,
     ICartService cartService,
     IDeliveryFeeCalculator deliveryFeeCalculator,
+    INotificationEmails notificationEmails,
     IOptions<PaymentOptions> paymentOptions,
     TimeProvider timeProvider,
     ILogger<CheckoutService> logger) : ICheckoutService
@@ -190,6 +192,12 @@ public sealed class CheckoutService(
             await dbContext.SaveChangesAsync();
             // The cart becomes the order: both changes are saved together or not at all.
             await cartService.ClearUserCartAsync(userId);
+            if (order.OrderStatus == OrderStatus.Confirmed)
+            {
+                // Cash on delivery is confirmed now. (Card orders are confirmed - and emailed - only after payment.)
+                await notificationEmails.QueueOrderConfirmationAsync(order.Id);
+            }
+
             await transaction.CommitAsync();
             orderId = order.Id;
         }
@@ -356,6 +364,8 @@ public sealed class CheckoutService(
                 order.OrderStatus = OrderStatus.Confirmed;
                 dbContext.OrderStatusHistory.Add(new OrderStatusHistory { OrderId = order.Id, Status = OrderStatus.Confirmed, ChangedAtUtc = now });
                 await dbContext.SaveChangesAsync();
+                // Only a successful payment ever reaches this line, so a failed one never sends a confirmation.
+                await notificationEmails.QueueOrderConfirmationAsync(order.Id);
                 await transaction.CommitAsync();
                 return;
             }

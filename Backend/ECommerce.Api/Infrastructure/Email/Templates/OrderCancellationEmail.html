@@ -1,0 +1,23 @@
+<h1 style="margin:0 0 8px;font-size:24px;color:#0f1f3d;">Your order has been cancelled</h1>
+<p style="margin:0 0 20px;color:#5b6b82;">Order <strong style="color:#1b2a41;">#{{OrderNumber}}</strong> &middot; cancelled {{CancelledDate}}</p>
+
+<p style="margin:0 0 16px;">Hi {{CustomerName}}, this confirms that order #{{OrderNumber}} ({{ItemSummary}}) has been cancelled and won't be shipped.</p>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f9fc;border-radius:10px;margin:0 0 24px;">
+  <tr>
+    <td style="padding:16px 18px;">
+      <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#5b6b82;margin-bottom:6px;">Refund &amp; payment</div>
+      <div style="font-weight:600;">{{RefundHeadline}}</div>
+      <div style="color:#5b6b82;font-size:14px;">{{RefundDetails}}</div>
+    </td>
+  </tr>
+</table>
+
+<p style="margin:0 0 24px;">Changed your mind? Your favourite pieces are still in the store.</p>
+<table role="presentation" cellpadding="0" cellspacing="0">
+  <tr>
+    <td style="background:#2747c7;border-radius:8px;">
+      <a href="{{OrderUrl}}" style="display:inline-block;padding:12px 24px;color:#ffffff;text-decoration:none;font-weight:600;">View order</a>
+    </td>
+  </tr>
+</table>

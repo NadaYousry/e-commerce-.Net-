@@ -1,0 +1,9 @@
+# Development helpers. Only needed if you prefer Docker over tools/mailpit.ps1.
+#   docker compose up -d mailpit     ->  inbox at http://localhost:8025, SMTP on localhost:1025
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"   # SMTP: the API sends here (Email:Smtp in appsettings.json)
+      - "8025:8025"   # web inbox
+    restart: unless-stopped

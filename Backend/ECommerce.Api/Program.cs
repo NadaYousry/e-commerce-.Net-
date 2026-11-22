@@ -2,7 +2,9 @@ using ECommerce.Api.Data;
 using ECommerce.Api.Entities;
 using ECommerce.Api.Features.Carts;
 using ECommerce.Api.Features.Catalog;
+using ECommerce.Api.Features.Notifications;
 using ECommerce.Api.Features.ProductImages;
+using ECommerce.Api.Infrastructure.Email;
 using ECommerce.Api.Infrastructure.BackgroundJobs;
 using ECommerce.Api.OpenApi;
 using ECommerce.Api.Seeding;
@@ -54,6 +56,14 @@ builder.Services.Configure<CartOptions>(builder.Configuration.GetSection("Cart")
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddSingleton<GuestCartCookie>();
 builder.Services.AddSingleton<CartOwnerResolver>();
+
+// Emails: templates -> outbox table (same transaction as the business change) -> background worker -> SMTP.
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
+builder.Services.AddSingleton<EmailTemplateRenderer>();
+builder.Services.AddScoped<INotificationEmails, NotificationEmails>();
+builder.Services.AddScoped<EmailOutboxProcessor>();
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+builder.Services.AddHostedService<EmailOutboxWorker>();
 
 // Periodic housekeeping (see MaintenanceWorker). Each task is a small class registered here.
 builder.Services.Configure<MaintenanceOptions>(builder.Configuration.GetSection("Maintenance"));

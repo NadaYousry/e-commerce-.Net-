@@ -16,7 +16,7 @@ public sealed class OrderServiceTests : SqliteTestBase
     {
         await using var context = CreateContext();
         var (_, orderId, _) = await PlaceCodOrderAsync(context);
-        var service = new OrderService(context);
+        var service = TestCheckout.OrderService(context);
 
         foreach (var status in new[] { OrderStatus.Preparing, OrderStatus.Shipped, OrderStatus.OutForDelivery, OrderStatus.Delivered })
         {
@@ -39,7 +39,7 @@ public sealed class OrderServiceTests : SqliteTestBase
         await using var context = CreateContext();
         var (_, orderId, _) = await PlaceCodOrderAsync(context);
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() => new OrderService(context).UpdateStatusByAdminAsync(AdminId, orderId, target));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => TestCheckout.OrderService(context).UpdateStatusByAdminAsync(AdminId, orderId, target));
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public sealed class OrderServiceTests : SqliteTestBase
             [new CheckoutLineRequest(product.Id, 1)], Address, PaymentMethod.MockCard,
             new CardDetailsRequest { Number = "4000000000000002", ExpiryMonth = 1, ExpiryYear = DateTime.UtcNow.Year + 1, Cvc = "123", HolderName = "X Y" }));
 
-        var error = await Assert.ThrowsAsync<BusinessRuleException>(() => new OrderService(context).UpdateStatusByAdminAsync(AdminId, placed.Id, OrderStatus.Confirmed));
+        var error = await Assert.ThrowsAsync<BusinessRuleException>(() => TestCheckout.OrderService(context).UpdateStatusByAdminAsync(AdminId, placed.Id, OrderStatus.Confirmed));
         Assert.Contains("automatically", error.Message);
     }
 
@@ -66,7 +66,7 @@ public sealed class OrderServiceTests : SqliteTestBase
             new CardDetailsRequest { Number = "4242424242424242", ExpiryMonth = 1, ExpiryYear = DateTime.UtcNow.Year + 1, Cvc = "123", HolderName = "X Y" }));
         Assert.Equal(3, await CheckoutServiceTests.StockOf(context, product.Id));
 
-        var cancelled = await new OrderService(context).CancelByCustomerAsync(user.Id, placed.Id);
+        var cancelled = await TestCheckout.OrderService(context).CancelByCustomerAsync(user.Id, placed.Id);
 
         Assert.Equal(OrderStatus.Cancelled, cancelled.OrderStatus);
         Assert.Equal(PaymentStatus.Refunded, cancelled.PaymentStatus);
@@ -82,7 +82,7 @@ public sealed class OrderServiceTests : SqliteTestBase
             [new CheckoutLineRequest(product.Id, 2)], Address, PaymentMethod.MockCard,
             new CardDetailsRequest { Number = "4000000000000002", ExpiryMonth = 1, ExpiryYear = DateTime.UtcNow.Year + 1, Cvc = "123", HolderName = "X Y" }));
 
-        await new OrderService(context).CancelByCustomerAsync(user.Id, placed.Id);
+        await TestCheckout.OrderService(context).CancelByCustomerAsync(user.Id, placed.Id);
 
         Assert.Equal(5, await CheckoutServiceTests.StockOf(context, product.Id));
     }
@@ -92,7 +92,7 @@ public sealed class OrderServiceTests : SqliteTestBase
     {
         await using var context = CreateContext();
         var (userId, orderId, _) = await PlaceCodOrderAsync(context);
-        var service = new OrderService(context);
+        var service = TestCheckout.OrderService(context);
         await service.UpdateStatusByAdminAsync(AdminId, orderId, OrderStatus.Preparing);
         await service.UpdateStatusByAdminAsync(AdminId, orderId, OrderStatus.Shipped);
 
@@ -107,7 +107,7 @@ public sealed class OrderServiceTests : SqliteTestBase
         var stranger = TestData.User("stranger@example.com");
         context.Users.Add(stranger);
         await context.SaveChangesAsync();
-        var service = new OrderService(context);
+        var service = TestCheckout.OrderService(context);
 
         Assert.Single(await service.ListForCustomerAsync(ownerId));
         Assert.Empty(await service.ListForCustomerAsync(stranger.Id));
@@ -120,7 +120,7 @@ public sealed class OrderServiceTests : SqliteTestBase
     {
         await using var context = CreateContext();
         var (_, orderId, _) = await PlaceCodOrderAsync(context);
-        var service = new OrderService(context);
+        var service = TestCheckout.OrderService(context);
 
         Assert.Single(await service.ListForAdminAsync(OrderStatus.Confirmed, null));
         Assert.Empty(await service.ListForAdminAsync(OrderStatus.Delivered, null));

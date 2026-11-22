@@ -22,6 +22,7 @@ public sealed class ECommerceDbContext(
     public DbSet<CartItem> CartItems => Set<CartItem>();
     public DbSet<DeliveryCountry> DeliveryCountries => Set<DeliveryCountry>();
     public DbSet<TemporaryUpload> TemporaryUploads => Set<TemporaryUpload>();
+    public DbSet<EmailOutboxMessage> EmailOutbox => Set<EmailOutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -162,6 +163,22 @@ public sealed class ECommerceDbContext(
             entity.Property(country => country.FreeDeliveryThreshold).HasPrecision(18, 2);
             entity.Property(country => country.DeliveryEstimate).HasMaxLength(60);
             entity.HasData(DeliveryCountry.Seed);
+        });
+
+        builder.Entity<EmailOutboxMessage>(entity =>
+        {
+            entity.ToTable("EmailOutbox");
+            entity.Property(message => message.Type).HasMaxLength(50).IsRequired();
+            entity.Property(message => message.DeduplicationKey).HasMaxLength(120).IsRequired();
+            entity.Property(message => message.ToAddress).HasMaxLength(256).IsRequired();
+            entity.Property(message => message.ToName).HasMaxLength(160);
+            entity.Property(message => message.Subject).HasMaxLength(200).IsRequired();
+            entity.Property(message => message.Status).HasConversion<string>().HasMaxLength(16);
+            entity.Property(message => message.LastError).HasMaxLength(1000);
+            entity.Property(message => message.NextAttemptAtUtc).HasConversion(new DateTimeOffsetToBinaryConverter());
+            // The same event can never queue two emails.
+            entity.HasIndex(message => message.DeduplicationKey).IsUnique();
+            entity.HasIndex(message => new { message.Status, message.NextAttemptAtUtc });
         });
 
         builder.Entity<TemporaryUpload>(entity =>

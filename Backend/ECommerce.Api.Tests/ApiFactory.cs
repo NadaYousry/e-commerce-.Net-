@@ -38,6 +38,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Payments:MockGatewayEnabled", "true");
         // No background jobs during tests: every test controls exactly what happens to the database.
         builder.UseSetting("Maintenance:Enabled", "false");
+        // Emails are queued in the outbox as usual, but the worker never tries to reach a mail server.
+        builder.UseSetting("Email:Enabled", "false");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<ECommerceDbContext>>();

@@ -8,7 +8,7 @@ namespace ECommerce.Api.Tests;
 
 public sealed class AuthServiceTests : IdentityTestBase
 {
-    private AuthService Service => new(UserManager, CreateTokenService(), Db, TestCheckout.CartService(Db), NullLogger<AuthService>.Instance);
+    private AuthService Service => new(UserManager, CreateTokenService(), Db, TestCheckout.CartService(Db), TestCheckout.Emails(Db), NullLogger<AuthService>.Instance);
 
     [Fact]
     public async Task RegisterAsync_CreatesCustomerAndReturnsToken()

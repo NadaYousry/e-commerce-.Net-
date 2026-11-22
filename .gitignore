@@ -8,3 +8,6 @@
 **/secrets.json
 # Uploaded product images (local file storage)
 **/uploads/
+
+# Mailpit binary downloaded by tools/mailpit.ps1
+tools/mailpit/
