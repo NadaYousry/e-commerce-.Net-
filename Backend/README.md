@@ -21,7 +21,7 @@ EF Core applies pending versioned migrations to `Backend/ECommerce.Api/ecommerce
 dotnet run --project Backend/ECommerce.Api/ECommerce.Api.csproj
 ```
 
-The API is configured to run with local development settings. In Development, built-in OpenAPI is available at `/openapi/v1.json`, and the first startup seeds three sample products if the product table is empty. Restarting the API does not duplicate those products. The API has no product or authentication endpoints yet; those are subsequent feature slices.
+The API is configured to run with local development settings. In Development, built-in OpenAPI is available at `/openapi/v1.json`, and the first startup seeds three sample products if the product table is empty. Restarting the API does not duplicate those products. See the root README.md for the features, endpoints and folder structure.
 
 ## EF Core Learning Loop
 
@@ -36,7 +36,7 @@ dotnet tool run dotnet-ef database update --project Backend/ECommerce.Api/EComme
 
 ## Current Backend Concepts
 - `Program.cs` registers services in ASP.NET Core's dependency injection container and defines middleware order.
-- `ECommerceDbContext` inherits from Identity's EF context, so one SQLite database stores accounts and e-commerce entities.
+- `ECommerceDbContext` (Infrastructure/Persistence) inherits from Identity's EF context, so one SQLite database stores accounts and e-commerce entities.
 - `DbContext` is scoped per request and acts as a unit of work: it tracks entity changes and persists them through `SaveChangesAsync`.
-- Identity handles user data and password hashing. Authentication/JWT issuance and authorization are specified for a later feature; no login route is available yet.
+- Identity handles user data, password hashing and lockout; the API issues JWTs (see Features/Auth).
 - All catalog, order, and payment amounts use EGP. The backend remains authoritative for future checkout price and stock calculations.
