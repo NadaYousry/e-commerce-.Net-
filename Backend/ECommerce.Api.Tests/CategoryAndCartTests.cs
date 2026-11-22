@@ -1,9 +1,9 @@
 using System.Text.Json;
-using ECommerce.Api.Controllers;
-using ECommerce.Api.Entities;
-using ECommerce.Api.Services;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
+using ECommerce.Api.Common;
+using ECommerce.Api.Domain;
+using ECommerce.Api.Features.Auth;
+using ECommerce.Api.Features.Catalog;
+using ECommerce.Api.Features.Checkout;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.Api.Tests;
@@ -14,13 +14,12 @@ public sealed class CategoryAndCartTests : SqliteTestBase
     public async Task CreateCategory_RejectsDuplicateNameIgnoringCase()
     {
         await using var context = CreateContext();
-        var controller = new AdminCategoriesController(context);
-        await controller.CreateCategory(new CategoryUpsertRequest("Lighting", null));
+        var service = new CategoryService(context);
+        await service.CreateAsync(new CategoryUpsertRequest("Lighting", null));
 
-        var result = await controller.CreateCategory(new CategoryUpsertRequest("lighting", "dupe"));
+        var error = await Assert.ThrowsAsync<RequestValidationException>(() => service.CreateAsync(new CategoryUpsertRequest("lighting", "dupe")));
 
-        Assert.IsType<ObjectResult>(result.Result);
-        Assert.True(controller.ModelState.ContainsKey(nameof(CategoryUpsertRequest.Name)));
+        Assert.True(error.Errors.ContainsKey(nameof(CategoryUpsertRequest.Name)));
         Assert.Equal(1, await context.Categories.CountAsync(category => category.Name == "Lighting"));
     }
 
@@ -29,23 +28,33 @@ public sealed class CategoryAndCartTests : SqliteTestBase
     {
         await using var context = CreateContext();
 
-        var result = await new AdminCategoriesController(context).CreateCategory(new CategoryUpsertRequest("Garden", "   "));
+        var created = await new CategoryService(context).CreateAsync(new CategoryUpsertRequest("Garden", "   "));
 
-        var created = Assert.IsType<CategoryResponse>(Assert.IsType<CreatedResult>(result.Result).Value);
         Assert.Null(created.Description);
     }
 
     [Fact]
-    public async Task DeleteCategory_ReturnsConflict_WhenProductsStillUseIt()
+    public async Task DeleteCategory_IsRefused_WhenProductsStillUseIt()
     {
         await using var context = CreateContext();
         context.Products.Add(TestData.Product("Uses General"));
         await context.SaveChangesAsync();
 
-        var result = await new AdminCategoriesController(context).DeleteCategory(Category.GeneralCategoryId);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => new CategoryService(context).DeleteAsync(Category.GeneralCategoryId));
 
-        Assert.Equal(StatusCodes.Status409Conflict, Assert.IsType<ObjectResult>(result).StatusCode);
         Assert.True(await context.Categories.AnyAsync(category => category.Id == Category.GeneralCategoryId));
+    }
+
+    [Fact]
+    public async Task StorefrontCategoryCounts_IgnoreHiddenProducts()
+    {
+        await using var context = CreateContext();
+        context.Products.AddRange(TestData.Product("Visible"), TestData.Product("Hidden", isActive: false));
+        await context.SaveChangesAsync();
+        var service = new CategoryService(context);
+
+        Assert.Equal(1, (await service.ListAsync(storefront: true)).Single().ProductCount);
+        Assert.Equal(2, (await service.ListAsync(storefront: false)).Single().ProductCount);
     }
 
     [Fact]

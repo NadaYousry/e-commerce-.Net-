@@ -1,5 +1,6 @@
-using ECommerce.Api.Entities;
-using ECommerce.Api.Services;
+using ECommerce.Api.Common;
+using ECommerce.Api.Domain;
+using ECommerce.Api.Features.Admin;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.Api.Tests;

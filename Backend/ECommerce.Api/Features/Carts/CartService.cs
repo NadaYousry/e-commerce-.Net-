@@ -1,7 +1,8 @@
 using System.ComponentModel.DataAnnotations;
-using ECommerce.Api.Data;
+using ECommerce.Api.Common;
 using ECommerce.Api.Domain;
-using ECommerce.Api.Services;
+using ECommerce.Api.Features.Checkout;
+using ECommerce.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.Api.Features.Carts;

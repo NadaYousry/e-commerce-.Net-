@@ -1,6 +1,6 @@
-using ECommerce.Api.Data;
-using ECommerce.Api.Entities;
-using ECommerce.Api.Seeding;
+using ECommerce.Api.Domain;
+using ECommerce.Api.Infrastructure.Persistence;
+using ECommerce.Api.Infrastructure.Persistence.Seeding;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

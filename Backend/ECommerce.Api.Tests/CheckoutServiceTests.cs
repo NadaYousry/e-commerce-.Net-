@@ -1,6 +1,7 @@
-using ECommerce.Api.Data;
-using ECommerce.Api.Entities;
-using ECommerce.Api.Services;
+using ECommerce.Api.Common;
+using ECommerce.Api.Domain;
+using ECommerce.Api.Features.Checkout;
+using ECommerce.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 

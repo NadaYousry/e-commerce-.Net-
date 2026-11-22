@@ -1,9 +1,8 @@
 using System.Globalization;
 using System.Net;
-using ECommerce.Api.Data;
 using ECommerce.Api.Domain;
-using ECommerce.Api.Entities;
 using ECommerce.Api.Infrastructure.Email;
+using ECommerce.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 

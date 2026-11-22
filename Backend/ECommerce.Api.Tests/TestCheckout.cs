@@ -1,10 +1,13 @@
-using ECommerce.Api.Data;
 using ECommerce.Api.Domain;
-using ECommerce.Api.Entities;
 using ECommerce.Api.Features.Carts;
+using ECommerce.Api.Features.Catalog;
+using ECommerce.Api.Features.Checkout;
+using ECommerce.Api.Features.Delivery;
 using ECommerce.Api.Features.Notifications;
+using ECommerce.Api.Features.Orders;
 using ECommerce.Api.Infrastructure.Email;
-using ECommerce.Api.Services;
+using ECommerce.Api.Infrastructure.Payments;
+using ECommerce.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -52,7 +55,8 @@ public static class TestCheckout
         return new(context, new EmailTemplateRenderer(options, TimeProvider.System), options, TimeProvider.System, NullLogger<NotificationEmails>.Instance);
     }
 
-    public static OrderService OrderService(ECommerceDbContext context) => new(context, Emails(context));
+    public static OrderService OrderService(ECommerceDbContext context) =>
+        new(context, new InventoryService(context), Emails(context), TimeProvider.System);
 
     public static CheckoutService CreateService(ECommerceDbContext context, IPaymentGateway? gateway = null, TimeProvider? time = null) =>
         new(context,
@@ -61,6 +65,7 @@ public static class TestCheckout
             OrderService(context),
             CartService(context),
             new CountryDeliveryFeeCalculator(context),
+            new InventoryService(context),
             Emails(context),
             Options.Create(new PaymentOptions { MockGatewayEnabled = true, PendingAttemptTimeoutMinutes = 10 }),
             time ?? TimeProvider.System,

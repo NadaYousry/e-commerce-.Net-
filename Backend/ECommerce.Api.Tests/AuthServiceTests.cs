@@ -1,5 +1,7 @@
-using ECommerce.Api.Entities;
-using ECommerce.Api.Services;
+using ECommerce.Api.Common;
+using ECommerce.Api.Domain;
+using ECommerce.Api.Features.Auth;
+using ECommerce.Api.Features.Carts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -41,11 +43,28 @@ public sealed class AuthServiceTests : IdentityTestBase
     }
 
     [Fact]
-    public async Task LoginAsync_ReturnsNull_ForWrongPassword()
+    public async Task LoginAsync_RejectsWrongPasswordAndUnknownEmail_WithTheSameMessage()
     {
         await CreateUserAsync("bob@example.com");
 
-        Assert.Null(await Service.LoginAsync(new LoginRequest { Email = "bob@example.com", Password = "Wrong123!" }));
+        var wrongPassword = await Assert.ThrowsAsync<UnauthenticatedException>(() => Service.LoginAsync(new LoginRequest { Email = "bob@example.com", Password = "Wrong123!" }));
+        var unknownEmail = await Assert.ThrowsAsync<UnauthenticatedException>(() => Service.LoginAsync(new LoginRequest { Email = "nobody@example.com", Password = "Wrong123!" }));
+
+        Assert.Equal(wrongPassword.Message, unknownEmail.Message);
+    }
+
+    [Fact]
+    public async Task LoginAsync_LocksTheAccount_AfterRepeatedWrongPasswords()
+    {
+        await CreateUserAsync("guess@example.com");
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await Assert.ThrowsAsync<UnauthenticatedException>(() => Service.LoginAsync(new LoginRequest { Email = "guess@example.com", Password = "Wrong123!" }));
+        }
+
+        // Even the right password is refused while the account is locked.
+        var locked = await Assert.ThrowsAsync<ForbiddenException>(() => Service.LoginAsync(new LoginRequest { Email = "guess@example.com", Password = Password }));
+        Assert.Contains("Too many failed sign-in attempts", locked.Message);
     }
 
     [Fact]
@@ -94,6 +113,16 @@ public sealed class AuthServiceTests : IdentityTestBase
 
         Assert.NotNull(result);
         Assert.Contains(AppRoles.Admin, result.Roles);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("too-short-key")]
+    public void JwtSigningKey_ShorterThan32Bytes_IsRejected_InsteadOfPadded(string key)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => new JwtSettings { Key = key }.GetSigningKey());
+
+        Assert.Contains("at least 32 bytes", error.Message);
     }
 
     private static JwtTokenService CreateTokenService() => new(Options.Create(new JwtSettings

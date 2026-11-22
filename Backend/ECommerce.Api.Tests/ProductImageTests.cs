@@ -1,8 +1,9 @@
-using ECommerce.Api.Data;
+using ECommerce.Api.Common;
 using ECommerce.Api.Domain;
 using ECommerce.Api.Features.Catalog;
 using ECommerce.Api.Features.ProductImages;
-using ECommerce.Api.Services;
+using ECommerce.Api.Infrastructure.FileStorage;
+using ECommerce.Api.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -282,7 +283,7 @@ public sealed class ProductImageTests : SqliteTestBase
         new(context, new ProductCatalogService(context), Images(context, storage), storage ?? _storage, NullLogger<ProductAdminService>.Instance);
 
     private static ProductUpsertRequest NewProduct(IReadOnlyList<ProductImageUploadRequest> images) =>
-        new("Gallery Product", "A product with several photos.", 250m, 5, ECommerce.Api.Entities.Category.GeneralCategoryId, Images: images);
+        new("Gallery Product", "A product with several photos.", 250m, 5, Category.GeneralCategoryId, Images: images);
 
     private static async Task<Guid> SeedAdminAsync(ECommerceDbContext context)
     {

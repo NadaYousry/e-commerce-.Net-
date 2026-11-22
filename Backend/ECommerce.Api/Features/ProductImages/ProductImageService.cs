@@ -1,7 +1,9 @@
 using System.ComponentModel.DataAnnotations;
-using ECommerce.Api.Data;
-using ECommerce.Api.Entities;
-using ECommerce.Api.Services;
+using ECommerce.Api.Common;
+using ECommerce.Api.Domain;
+using ECommerce.Api.Features.Catalog;
+using ECommerce.Api.Infrastructure.FileStorage;
+using ECommerce.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 

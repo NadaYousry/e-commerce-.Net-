@@ -1,5 +1,5 @@
-using ECommerce.Api.Controllers;
-using ECommerce.Api.Services;
+using ECommerce.Api.Domain;
+using ECommerce.Api.Features.Catalog;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ECommerce.Api.Tests;

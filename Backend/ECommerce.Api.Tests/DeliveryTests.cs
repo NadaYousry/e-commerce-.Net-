@@ -2,9 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using ECommerce.Api.Entities;
+using ECommerce.Api.Domain;
 using ECommerce.Api.Features.Carts;
-using ECommerce.Api.Services;
+using ECommerce.Api.Features.Checkout;
+using ECommerce.Api.Features.Delivery;
+using ECommerce.Api.Features.Orders;
 using Microsoft.EntityFrameworkCore;
 
 namespace ECommerce.Api.Tests;

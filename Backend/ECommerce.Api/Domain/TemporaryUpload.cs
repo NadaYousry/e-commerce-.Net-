@@ -1,5 +1,3 @@
-using ECommerce.Api.Entities;
-
 namespace ECommerce.Api.Domain;
 
 /// <summary>

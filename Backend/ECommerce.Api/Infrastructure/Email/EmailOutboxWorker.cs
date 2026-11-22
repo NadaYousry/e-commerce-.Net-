@@ -1,5 +1,5 @@
-using ECommerce.Api.Data;
 using ECommerce.Api.Domain;
+using ECommerce.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 

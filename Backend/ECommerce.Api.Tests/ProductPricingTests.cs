@@ -1,5 +1,5 @@
 using System.Globalization;
-using ECommerce.Api.Entities;
+using ECommerce.Api.Domain;
 
 namespace ECommerce.Api.Tests;
 

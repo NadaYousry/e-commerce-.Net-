@@ -1,6 +1,6 @@
-using ECommerce.Api.Data;
-using ECommerce.Api.Entities;
-using ECommerce.Api.Services;
+using ECommerce.Api.Domain;
+using ECommerce.Api.Infrastructure.FileStorage;
+using ECommerce.Api.Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -64,7 +64,6 @@ public static class TestData
 
         return product;
     }
-
 
     public static ApplicationUser User(string email) => new()
     {

@@ -1,6 +1,6 @@
-using ECommerce.Api.Data;
-using ECommerce.Api.Entities;
-using ECommerce.Api.Services;
+using ECommerce.Api.Domain;
+using ECommerce.Api.Features.Catalog;
+using ECommerce.Api.Infrastructure.Persistence;
 
 namespace ECommerce.Api.Tests;
 

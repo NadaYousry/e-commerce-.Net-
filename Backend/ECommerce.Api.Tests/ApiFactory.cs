@@ -1,8 +1,8 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using ECommerce.Api.Data;
-using ECommerce.Api.Entities;
-using ECommerce.Api.Services;
+using ECommerce.Api.Domain;
+using ECommerce.Api.Features.Auth;
+using ECommerce.Api.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -36,6 +36,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Testing");
         builder.UseSetting("FileStorage:RootPath", _uploadsPath);
         builder.UseSetting("Payments:MockGatewayEnabled", "true");
+        // The real app refuses to start without a signing key of at least 32 bytes.
+        builder.UseSetting("JwtSettings:Key", "integration-tests-signing-key-0123456789");
         // No background jobs during tests: every test controls exactly what happens to the database.
         builder.UseSetting("Maintenance:Enabled", "false");
         // Emails are queued in the outbox as usual, but the worker never tries to reach a mail server.

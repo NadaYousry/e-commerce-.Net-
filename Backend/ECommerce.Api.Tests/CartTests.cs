@@ -4,9 +4,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ECommerce.Api.Domain;
-using ECommerce.Api.Entities;
+using ECommerce.Api.Features.Auth;
 using ECommerce.Api.Features.Carts;
-using ECommerce.Api.Services;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 

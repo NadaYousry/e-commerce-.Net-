@@ -2,8 +2,7 @@ using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using ECommerce.Api.Common;
-using ECommerce.Api.Entities;
-using ECommerce.Api.Services;
+using ECommerce.Api.Domain;
 using Microsoft.Extensions.Options;
 
 namespace ECommerce.Api.Features.Carts;

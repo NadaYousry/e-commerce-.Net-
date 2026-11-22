@@ -1,7 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
-using ECommerce.Api.Entities;
-using ECommerce.Api.Services;
+using ECommerce.Api.Domain;
+using ECommerce.Api.Features.Auth;
+using ECommerce.Api.Features.Orders;
 
 namespace ECommerce.Api.Tests;
 
