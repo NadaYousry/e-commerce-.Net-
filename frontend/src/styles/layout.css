@@ -36,7 +36,7 @@
   position: sticky;
   top: 0;
   z-index: 50;
-  background: rgba(247, 245, 241, 0.88);
+  background: var(--color-header-bg);
   backdrop-filter: saturate(1.4) blur(12px);
   border-bottom: 1px solid var(--color-border);
 }
@@ -639,7 +639,7 @@
   gap: 24px;
   padding: 24px 16px;
   background: var(--color-primary);
-  color: #e9e5de;
+  color: #d5deee;
 }
 
 .admin-sidebar .brand {
@@ -648,7 +648,7 @@
 }
 
 .admin-sidebar .eyebrow {
-  color: #9b958b;
+  color: #7f93b8;
   padding: 0 12px;
 }
 
@@ -663,7 +663,7 @@
   gap: 12px;
   padding: 10px 12px;
   border-radius: var(--radius-md);
-  color: #c9c3b9;
+  color: #b6c3db;
   font-size: 0.9rem;
   font-weight: 500;
   transition: background var(--transition), color var(--transition);
@@ -688,7 +688,7 @@
 }
 
 .admin-sidebar-footer .user-chip {
-  color: #c9c3b9;
+  color: #b6c3db;
   padding: 0;
 }
 
@@ -699,7 +699,7 @@
 .admin-sidebar-footer .btn {
   --btn-bg: transparent;
   --btn-bg-hover: rgba(255, 255, 255, 0.08);
-  --btn-color: #e9e5de;
+  --btn-color: #d5deee;
   --btn-border: rgba(255, 255, 255, 0.18);
 }
 
@@ -752,7 +752,7 @@
     position: fixed;
     inset: 0;
     z-index: 55;
-    background: rgba(28, 26, 23, 0.4);
+    background: var(--color-overlay);
   }
 }
 
@@ -922,4 +922,151 @@
 
 .image-tile-status.is-error {
   color: var(--color-danger);
+}
+
+/* =====================================================================
+   Blue theme polish (layout). Colours come from the tokens in base.css.
+   ===================================================================== */
+
+/* Header: white glass bar, navy wordmark with a sky-blue dot. */
+.store-header {
+  box-shadow: 0 1px 0 rgba(15, 31, 61, 0.04);
+}
+
+.brand {
+  font-weight: 800;
+  font-size: 1.45rem;
+  letter-spacing: -0.03em;
+  color: var(--color-primary);
+}
+
+.brand-mark {
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+
+.nav-link.active {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  box-shadow: none;
+}
+
+.store-header .avatar {
+  background: linear-gradient(135deg, var(--color-primary), var(--color-accent));
+}
+
+/* Hero: a deep navy panel with soft sky-blue light, instead of plain text on the page. */
+.hero {
+  position: relative;
+  max-width: none;
+  margin-top: clamp(8px, 2vw, 20px);
+  padding: clamp(32px, 6vw, 72px) clamp(22px, 5vw, 64px);
+  border-radius: calc(var(--radius-lg) + 8px);
+  background: var(--color-primary);
+  color: #fff;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.hero::before,
+.hero::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  filter: blur(2px);
+}
+
+.hero::before {
+  width: 460px;
+  height: 460px;
+  right: -120px;
+  top: -180px;
+  background: radial-gradient(circle, rgba(140, 200, 240, 0.32), transparent 70%);
+}
+
+.hero::after {
+  width: 360px;
+  height: 360px;
+  right: 18%;
+  bottom: -220px;
+  background: radial-gradient(circle, rgba(47, 85, 212, 0.55), transparent 70%);
+}
+
+.hero .eyebrow {
+  color: var(--color-sky);
+}
+
+.hero h1 {
+  max-width: 640px;
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.hero p {
+  color: #c4d1e8;
+}
+
+/* Footer: navy band that closes the page. */
+.store-footer {
+  border-top: 0;
+  background: var(--color-primary);
+  color: #a9b8d3;
+}
+
+/* Product page and checkout details. */
+.option-card:has(input:checked) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+.step-number {
+  background: var(--color-accent);
+}
+
+.dropzone:hover,
+.dropzone.is-dragging {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.auth-card {
+  box-shadow: var(--shadow-lg);
+  border-color: transparent;
+}
+
+/* Admin sidebar: navy, with a sky-blue marker on the current page. */
+.admin-sidebar .brand {
+  color: #fff;
+}
+
+.admin-sidebar .brand-mark {
+  background: var(--color-sky);
+  box-shadow: none;
+}
+
+.admin-nav a {
+  position: relative;
+}
+
+.admin-nav a.active {
+  background: rgba(140, 200, 240, 0.14);
+  color: #fff;
+}
+
+.admin-nav a.active::before {
+  content: '';
+  position: absolute;
+  left: -16px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--color-sky);
+}
+
+.admin-sidebar-footer .avatar {
+  background: var(--color-accent);
 }

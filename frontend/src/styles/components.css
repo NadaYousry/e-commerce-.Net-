@@ -249,7 +249,7 @@
 }
 
 .dialog::backdrop {
-  background: rgba(28, 26, 23, 0.45);
+  background: var(--color-overlay);
   backdrop-filter: blur(2px);
 }
 
@@ -597,7 +597,7 @@
   bottom: 14px;
   padding: 4px 10px;
   border-radius: var(--radius-pill);
-  background: rgba(28, 26, 23, 0.65);
+  background: var(--color-overlay-strong);
   color: #fff;
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
@@ -678,7 +678,7 @@
 }
 
 .table tbody tr:hover {
-  background: #fcfbf9;
+  background: #f8faff;
 }
 
 .table .num {
@@ -1157,4 +1157,107 @@ a.order-card:hover {
 
 .summary-row.is-muted {
   color: var(--color-text-muted);
+}
+
+/* =====================================================================
+   Blue theme polish (components). Colours come from the tokens in base.css.
+   ===================================================================== */
+
+.card {
+  box-shadow: var(--shadow-sm);
+}
+
+.badge-sale {
+  background: var(--color-accent);
+}
+
+.badge-dark {
+  background: var(--color-primary);
+}
+
+.count-badge {
+  background: var(--color-accent);
+}
+
+/* Product cards: a gentle lift with a navy-tinted shadow, sky-blue category label. */
+.product-card {
+  box-shadow: var(--shadow-sm);
+}
+
+.product-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-md);
+  border-color: rgba(47, 85, 212, 0.18);
+}
+
+.product-card-category {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.product-card-title {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.price-current {
+  color: var(--color-primary);
+}
+
+.price-current.is-sale {
+  color: var(--color-accent);
+}
+
+/* Tables (admin). */
+.table th {
+  background: #f3f6fb;
+  color: var(--color-text-muted);
+}
+
+.table tbody tr:hover {
+  background: #f7f9ff;
+}
+
+/* Admin overview numbers. */
+.stat-icon {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.stat-value {
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: var(--color-primary);
+}
+
+.stat-tile.is-link:hover {
+  border-color: rgba(47, 85, 212, 0.2);
+}
+
+.bar-fill {
+  background: linear-gradient(90deg, var(--color-accent), var(--color-sky));
+}
+
+/* Order summary: the total stands out in navy. */
+.summary-row.is-total {
+  color: var(--color-primary);
+}
+
+
+/* Dates and other secondary lines in table cells stay on one line instead of wrapping word by word. */
+.table td .subtle {
+  white-space: nowrap;
+  font-size: 0.82rem;
+}
+
+/* A segmented control inside a form fits its column: the options share the width and may wrap. */
+.form-field .segmented {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.form-field .segmented button {
+  flex: 1 1 auto;
+  padding: 8px 12px;
 }

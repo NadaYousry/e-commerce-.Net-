@@ -26,8 +26,8 @@ const emptyProduct = {
 }
 
 const DISCOUNT_TYPES = [
-  { value: 'none', label: 'No offer' },
-  { value: 'percent', label: 'Percentage' },
+  { value: 'none', label: 'None' },
+  { value: 'percent', label: '% off' },
   { value: 'amount', label: 'Fixed amount' },
 ]
 
@@ -194,7 +194,7 @@ function ProductForm({ product, categories }) {
         </form>
 
         <section className="card stack">
-          <div>
+          <div className="stack-sm">
             <h3>Images</h3>
             <p className="muted">The main image is shown on product cards. Shoppers can browse all images on the product page.</p>
           </div>

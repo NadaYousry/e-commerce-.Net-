@@ -1,4 +1,4 @@
-import { formatDate, formatPrice } from '../api'
+import { formatPrice, formatShortDate } from '../api'
 import AdminLayout from '../components/AdminLayout'
 import { PaymentBadge, StatusBadge } from '../components/OrderParts'
 import { EmptyState, ErrorState, Skeleton } from '../components/ui/Feedback'
@@ -104,7 +104,7 @@ function Overview() {
                 <tbody>
                   {stats.recentOrders.map((order) => (
                     <tr key={order.id}>
-                      <td><Link to={`/admin/orders/${order.id}`} className="link"><strong>#{order.id}</strong></Link><span className="subtle" style={{ display: 'block' }}>{formatDate(order.createdAtUtc)}</span></td>
+                      <td><Link to={`/admin/orders/${order.id}`} className="link"><strong>#{order.id}</strong></Link><span className="subtle" style={{ display: 'block' }}>{formatShortDate(order.createdAtUtc)}</span></td>
                       <td>{order.customer.displayName}</td>
                       <td><StatusBadge status={order.orderStatus} /></td>
                       <td><PaymentBadge status={order.paymentStatus} method={order.paymentMethod} /></td>

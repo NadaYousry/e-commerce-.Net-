@@ -9,6 +9,13 @@ export function formatPrice(value) {
   return priceFormatter.format(value)
 }
 
+const shortDateFormatter = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+/** "22 Nov, 20:14": for narrow places such as the dashboard's recent orders. */
+export function formatShortDate(value) {
+  return shortDateFormatter.format(new Date(value))
+}
+
 export function formatDate(value) {
   return dateFormatter.format(new Date(value))
 }
