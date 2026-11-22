@@ -41,14 +41,15 @@ public sealed class ScriptedGateway(Func<PaymentCharge, Task<PaymentGatewayResul
 public static class TestCheckout
 {
     public static CartService CartService(ECommerceDbContext context) =>
-        new(context, new OrderPricingService(context, TestData.Delivery()), TimeProvider.System);
+        new(context, new OrderPricingService(context), TimeProvider.System);
 
     public static CheckoutService CreateService(ECommerceDbContext context, IPaymentGateway? gateway = null, TimeProvider? time = null) =>
         new(context,
-            new OrderPricingService(context, TestData.Delivery()),
+            new OrderPricingService(context),
             gateway ?? new MockPaymentGateway(),
             new OrderService(context),
             CartService(context),
+            new CountryDeliveryFeeCalculator(context),
             Options.Create(new PaymentOptions { MockGatewayEnabled = true, PendingAttemptTimeoutMinutes = 10 }),
             time ?? TimeProvider.System,
             NullLogger<CheckoutService>.Instance);

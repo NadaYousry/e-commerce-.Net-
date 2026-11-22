@@ -20,6 +20,7 @@ public sealed class ECommerceDbContext(
     public DbSet<OrderStatusHistory> OrderStatusHistory => Set<OrderStatusHistory>();
     public DbSet<Cart> Carts => Set<Cart>();
     public DbSet<CartItem> CartItems => Set<CartItem>();
+    public DbSet<DeliveryCountry> DeliveryCountries => Set<DeliveryCountry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -98,6 +99,7 @@ public sealed class ECommerceDbContext(
             entity.Property(order => order.FullName).HasMaxLength(160).IsRequired();
             entity.Property(order => order.PhoneNumber).HasMaxLength(40).IsRequired();
             entity.Property(order => order.Country).HasMaxLength(100).IsRequired();
+            entity.Property(order => order.CountryCode).HasMaxLength(2);
             entity.Property(order => order.City).HasMaxLength(100).IsRequired();
             entity.Property(order => order.StreetAddress).HasMaxLength(300).IsRequired();
             entity.Property(order => order.BuildingApartmentDetails).HasMaxLength(200);
@@ -148,6 +150,17 @@ public sealed class ECommerceDbContext(
                 .HasForeignKey(history => history.OrderId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(history => history.OrderId);
+        });
+
+        builder.Entity<DeliveryCountry>(entity =>
+        {
+            entity.HasKey(country => country.CountryCode);
+            entity.Property(country => country.CountryCode).HasMaxLength(2);
+            entity.Property(country => country.Name).HasMaxLength(100).IsRequired();
+            entity.Property(country => country.Fee).HasPrecision(18, 2);
+            entity.Property(country => country.FreeDeliveryThreshold).HasPrecision(18, 2);
+            entity.Property(country => country.DeliveryEstimate).HasMaxLength(60);
+            entity.HasData(DeliveryCountry.Seed);
         });
 
         builder.Entity<Cart>(entity =>

@@ -1154,3 +1154,7 @@ a.order-card:hover {
   justify-content: center;
   gap: 10px;
 }
+
+.summary-row.is-muted {
+  color: var(--color-text-muted);
+}

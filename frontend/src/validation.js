@@ -181,7 +181,7 @@ export function validateCheckout(values) {
   return compact({
     fullName: checkText(values.fullName, 'Full name', { min: 3, max: 100 }),
     phoneNumber,
-    country: checkText(values.country, 'Country', { min: 2, max: 100 }),
+    countryCode: values.countryCode ? undefined : 'Choose a delivery country.',
     city: checkText(values.city, 'City', { min: 2, max: 100 }),
     streetAddress: checkText(values.streetAddress, 'Street address', { min: 3, max: 200 }),
     buildingApartmentDetails: checkText(values.buildingApartmentDetails, 'Building / apartment', { max: 100, required: false }),

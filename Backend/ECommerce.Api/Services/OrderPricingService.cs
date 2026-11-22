@@ -22,14 +22,13 @@ public sealed record QuoteLine(
     string? Issue,
     string? IssueMessage);
 
+/// <summary>The products' prices only. Delivery depends on the country and is added at checkout.</summary>
+/// <param name="Total">Subtotal - DiscountTotal: what the products cost, before delivery.</param>
 public sealed record CartQuoteResponse(
     IReadOnlyList<QuoteLine> Lines,
     decimal Subtotal,
     decimal DiscountTotal,
-    decimal DeliveryFee,
     decimal Total,
-    decimal? FreeDeliveryThreshold,
-    decimal AmountUntilFreeDelivery,
     string CurrencyCode,
     bool HasIssues);
 
@@ -42,7 +41,7 @@ public interface IOrderPricingService
     Task<CartQuoteResponse> QuoteAsync(IEnumerable<CheckoutLineRequest> items);
 }
 
-public sealed class OrderPricingService(ECommerceDbContext dbContext, IDeliveryFeeCalculator deliveryFeeCalculator) : IOrderPricingService
+public sealed class OrderPricingService(ECommerceDbContext dbContext) : IOrderPricingService
 {
     public async Task<CartQuoteResponse> QuoteAsync(IEnumerable<CheckoutLineRequest> items)
     {
@@ -104,17 +103,12 @@ public sealed class OrderPricingService(ECommerceDbContext dbContext, IDeliveryF
         var valid = lines.Where(line => line.Issue is null).ToList();
         var subtotal = valid.Sum(line => line.UnitPrice * line.Quantity);
         var discountTotal = valid.Sum(line => (line.UnitPrice - line.FinalUnitPrice) * line.Quantity);
-        var merchandiseTotal = subtotal - discountTotal;
-        var delivery = deliveryFeeCalculator.Calculate(merchandiseTotal);
 
         return new CartQuoteResponse(
             lines,
             subtotal,
             discountTotal,
-            delivery.Fee,
-            merchandiseTotal + delivery.Fee,
-            delivery.FreeDeliveryThreshold,
-            delivery.AmountUntilFreeDelivery,
+            subtotal - discountTotal,
             "EGP",
             lines.Any(line => line.Issue is not null));
     }

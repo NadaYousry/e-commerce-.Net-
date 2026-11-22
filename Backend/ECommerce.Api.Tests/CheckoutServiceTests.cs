@@ -13,7 +13,7 @@ public sealed class CheckoutServiceTests : SqliteTestBase
     private const string NoFundsCard = "4000 0000 0000 9995";
 
     private static readonly CheckoutAddressRequest Address =
-        new("Checkout User", "+201000000000", "Egypt", "Cairo", "Main Street", "Apartment 7");
+        new("Checkout User", "+201000000000", "EG", "Cairo", "Main Street", "Apartment 7");
 
     private static CardDetailsRequest Card(string number) =>
         new() { Number = number, ExpiryMonth = 12, ExpiryYear = DateTime.UtcNow.Year + 2, Cvc = "123", HolderName = "Checkout User" };

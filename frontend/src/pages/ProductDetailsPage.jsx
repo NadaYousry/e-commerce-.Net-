@@ -128,7 +128,7 @@ function ProductDetailsPage({ productId }) {
           )}
 
           <div className="perks">
-            <div><Icon name="truck" size={18} /> Delivery across Egypt in 2–5 days</div>
+            <div><Icon name="truck" size={18} /> Delivery to Egypt and the Gulf, fee shown at checkout</div>
             <div><Icon name="shield" size={18} /> Secure checkout, pay by card or cash on delivery</div>
           </div>
         </div>

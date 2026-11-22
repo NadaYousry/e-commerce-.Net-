@@ -12,7 +12,7 @@ namespace ECommerce.Api.Tests;
 /// <summary>Payment success, failure, retries and duplicate protection.</summary>
 public sealed class PaymentTests : SqliteTestBase
 {
-    private static readonly CheckoutAddressRequest Address = new("Pay User", "+201000000000", "Egypt", "Cairo", "Main Street", null);
+    private static readonly CheckoutAddressRequest Address = new("Pay User", "+201000000000", "EG", "Cairo", "Main Street", null);
 
     private static CardDetailsRequest Card(string number = "4242 4242 4242 4242") =>
         new() { Number = number, ExpiryMonth = 12, ExpiryYear = DateTime.UtcNow.Year + 2, Cvc = "123", HolderName = "Pay User" };
@@ -198,7 +198,7 @@ public sealed class PaymentApiTests : IDisposable
         await customer.PostAsJsonAsync("/api/cart/items", new { productId, quantity = 1 });
         var body = new
         {
-            address = new { fullName = "Ivy I", phoneNumber = "+201000000003", country = "Egypt", city = "Cairo", streetAddress = "4 Nile St" },
+            address = new { fullName = "Ivy I", phoneNumber = "+201000000003", countryCode = "EG", city = "Cairo", streetAddress = "4 Nile St" },
             paymentMethod = "MockCard",
             card = new { number = "4000 0000 0000 0002", expiryMonth = 12, expiryYear = DateTime.UtcNow.Year + 1, cvc = "123", holderName = "Ivy I" },
             checkoutId = Guid.NewGuid(),

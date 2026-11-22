@@ -142,7 +142,7 @@ public sealed class AuthorizationTests : IDisposable
         {
             // Attempted tampering: checkout ignores client-sent items and orders what's in the server cart.
             items = new[] { new { productId, quantity = 99 } },
-            address = new { fullName = "  Alice Smith ", phoneNumber = "+201000000000", country = "Egypt", city = " Cairo ", streetAddress = "1 Nile St", buildingApartmentDetails = " " },
+            address = new { fullName = "  Alice Smith ", phoneNumber = "+201000000000", countryCode = "EG", city = " Cairo ", streetAddress = "1 Nile St", buildingApartmentDetails = " " },
             paymentMethod = "CashOnDelivery",
             checkoutId = Guid.NewGuid(),
             // Attempted tampering: these fields don't exist on CheckoutRequest and are ignored.
@@ -183,7 +183,7 @@ public sealed class AuthorizationTests : IDisposable
         (await carol.PostAsJsonAsync("/api/cart/items", new { productId, quantity = 2 })).EnsureSuccessStatusCode();
         var placed = await carol.PostAsJsonAsync("/api/checkout", new
         {
-            address = new { fullName = "Carol C", phoneNumber = "+201000000001", country = "Egypt", city = "Giza", streetAddress = "2 Pyramid Rd" },
+            address = new { fullName = "Carol C", phoneNumber = "+201000000001", countryCode = "EG", city = "Giza", streetAddress = "2 Pyramid Rd" },
             paymentMethod = "CashOnDelivery",
             checkoutId = Guid.NewGuid(),
         });

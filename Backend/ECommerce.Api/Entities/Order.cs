@@ -49,7 +49,10 @@ public sealed class Order
 
     public required string FullName { get; set; }
     public required string PhoneNumber { get; set; }
+    /// <summary>The country's name as it was at checkout (a snapshot, like the prices).</summary>
     public required string Country { get; set; }
+    /// <summary>ISO code of the delivery country. Null for orders placed before delivery was priced per country.</summary>
+    public string? CountryCode { get; set; }
     public required string City { get; set; }
     public required string StreetAddress { get; set; }
     public string? BuildingApartmentDetails { get; set; }

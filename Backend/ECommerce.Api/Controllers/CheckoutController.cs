@@ -27,6 +27,19 @@ public sealed class CheckoutController(ICheckoutService checkoutService, IOrderS
         return CreatedAtAction(nameof(GetOrder), new { id = order.Id }, order);
     }
 
+    // GET /api/checkout/summary?country=EG : the cart's total with delivery to that country, all priced by the server.
+    // The checkout page calls it whenever the customer picks (or changes) the country.
+    [HttpGet("checkout/summary")]
+    public async Task<ActionResult<CheckoutSummaryResponse>> GetSummary([FromQuery] string? country)
+    {
+        if (string.IsNullOrWhiteSpace(country))
+        {
+            throw new RequestValidationException("CountryCode", "Choose a delivery country.");
+        }
+
+        return Ok(await checkoutService.GetSummaryAsync(CurrentUserId(), country));
+    }
+
     [HttpGet("orders")]
     public async Task<ActionResult<IReadOnlyList<OrderSummaryResponse>>> GetOrders() =>
         Ok(await orderService.ListForCustomerAsync(CurrentUserId()));

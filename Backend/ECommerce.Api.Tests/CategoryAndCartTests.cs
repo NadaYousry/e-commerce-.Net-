@@ -59,7 +59,7 @@ public sealed class CategoryAndCartTests : SqliteTestBase
         context.Products.AddRange(sale, soldOut, scarce, hidden);
         await context.SaveChangesAsync();
 
-        var quote = await new OrderPricingService(context, TestData.Delivery()).QuoteAsync(
+        var quote = await new OrderPricingService(context).QuoteAsync(
         [
             new CheckoutLineRequest(sale.Id, 2),
             new CheckoutLineRequest(soldOut.Id, 1),
@@ -75,8 +75,7 @@ public sealed class CategoryAndCartTests : SqliteTestBase
         Assert.Equal(CartLineIssues.Unavailable, quote.Lines.Single(l => l.ProductId == 9999).Issue);
         Assert.Equal(400m, quote.Subtotal);
         Assert.Equal(100m, quote.DiscountTotal);
-        Assert.Equal(75m, quote.DeliveryFee);   // 300 is under the 3000 free-delivery threshold
-        Assert.Equal(375m, quote.Total);
+        Assert.Equal(300m, quote.Total);        // products only: delivery is added at checkout per country
     }
 
     [Fact]
@@ -86,7 +85,7 @@ public sealed class CategoryAndCartTests : SqliteTestBase
         options.Converters.Add(new TrimmingStringConverter());
 
         var address = JsonSerializer.Deserialize<CheckoutAddressRequest>(
-            """{"fullName":"  Nada  ","phoneNumber":" +20100 ","country":"Egypt","city":" Cairo","streetAddress":"Street ","buildingApartmentDetails":null}""",
+            """{"fullName":"  Nada  ","phoneNumber":" +20100 ","countryCode":"EG","city":" Cairo","streetAddress":"Street ","buildingApartmentDetails":null}""",
             options)!;
         var register = JsonSerializer.Deserialize<RegisterRequest>(
             """{"displayName":"  Nada ","email":" nada@example.com ","password":"  Secret#1  "}""",

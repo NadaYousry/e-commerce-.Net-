@@ -8,7 +8,7 @@ namespace ECommerce.Api.Tests;
 
 public sealed class OrderServiceTests : SqliteTestBase
 {
-    private static readonly CheckoutAddressRequest Address = new("Order User", "+201000000000", "Egypt", "Cairo", "Street 1", null);
+    private static readonly CheckoutAddressRequest Address = new("Order User", "+201000000000", "EG", "Cairo", "Street 1", null);
     private static readonly Guid AdminId = Guid.NewGuid();
 
     [Fact]

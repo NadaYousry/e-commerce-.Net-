@@ -22,20 +22,29 @@ export function PaymentBadge({ status, method }) {
   return <span className={tone ? `badge badge-${tone}` : 'badge'}>{paymentLabel(status, method)}</span>
 }
 
-/** Subtotal, discounts, delivery and total - always the numbers the server calculated. */
-export function OrderTotals({ totals, children }) {
+/**
+ * Subtotal, discounts, delivery and total - always the numbers the server calculated.
+ * The cart has no delivery fee (it depends on the country chosen at checkout), so the delivery row is only
+ * shown when the totals include one, or with `deliveryNote` (e.g. "Choose a country") while it's unknown.
+ */
+export function OrderTotals({ totals, totalLabel = 'Total', deliveryNote, children }) {
+  const hasDelivery = typeof totals.deliveryFee === 'number'
   return (
     <div className="summary">
       <div className="summary-row"><span>Subtotal</span><span>{formatPrice(totals.subtotal)}</span></div>
       {totals.discountTotal > 0 && (
         <div className="summary-row is-discount"><span>Discounts</span><span>−{formatPrice(totals.discountTotal)}</span></div>
       )}
-      <div className="summary-row">
-        <span>Delivery</span>
-        <span>{totals.deliveryFee === 0 ? 'Free' : formatPrice(totals.deliveryFee)}</span>
-      </div>
+      {hasDelivery ? (
+        <div className="summary-row">
+          <span>Delivery</span>
+          <span>{totals.deliveryFee === 0 ? 'Free' : formatPrice(totals.deliveryFee)}</span>
+        </div>
+      ) : deliveryNote && (
+        <div className="summary-row is-muted"><span>Delivery</span><span>{deliveryNote}</span></div>
+      )}
       {children}
-      <div className="summary-row is-total"><span>Total</span><span>{formatPrice(totals.total)}</span></div>
+      <div className="summary-row is-total"><span>{totalLabel}</span><span>{formatPrice(totals.total)}</span></div>
     </div>
   )
 }

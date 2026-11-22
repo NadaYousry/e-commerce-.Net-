@@ -14,9 +14,10 @@ public sealed record CheckoutAddressRequest(
     [Required(ErrorMessage = "Phone number is required.")]
     [RegularExpression(ValidationRules.PhonePattern, ErrorMessage = "Enter a valid phone number (7–20 digits, optional leading +).")]
     string PhoneNumber,
-    [Required(ErrorMessage = "Country is required.")]
-    [StringLength(100, MinimumLength = 2, ErrorMessage = "Country must be between 2 and 100 characters.")]
-    string Country,
+    // An ISO code chosen from GET /api/delivery/countries. The server looks up the country name and fee itself.
+    [Required(ErrorMessage = "Choose a delivery country.")]
+    [StringLength(2, MinimumLength = 2, ErrorMessage = "Choose a delivery country.")]
+    string CountryCode,
     [Required(ErrorMessage = "City is required.")]
     [StringLength(100, MinimumLength = 2, ErrorMessage = "City must be between 2 and 100 characters.")]
     string City,
@@ -46,8 +47,23 @@ public sealed record CheckoutRequest(
 
 public sealed record PayOrderRequest([Required(ErrorMessage = "Enter your card details.")] CardDetailsRequest Card);
 
+/// <summary>What the customer would pay for their cart if delivered to the chosen country. All computed by the server.</summary>
+/// <param name="Total">Subtotal - DiscountTotal + DeliveryFee.</param>
+public sealed record CheckoutSummaryResponse(
+    IReadOnlyList<QuoteLine> Lines,
+    int ItemCount,
+    decimal Subtotal,
+    decimal DiscountTotal,
+    decimal DeliveryFee,
+    decimal Total,
+    string CurrencyCode,
+    bool HasIssues,
+    DeliveryQuote Delivery);
+
 public interface ICheckoutService
 {
+    /// <summary>Prices the customer's cart with delivery to <paramref name="countryCode"/> (shown at checkout before ordering).</summary>
+    Task<CheckoutSummaryResponse> GetSummaryAsync(Guid userId, string countryCode);
     Task<OrderDetailsResponse> PlaceOrderAsync(Guid userId, CheckoutRequest request);
     Task<OrderDetailsResponse> PayAsync(Guid userId, int orderId, CardDetailsRequest card);
 }
@@ -69,11 +85,33 @@ public sealed class CheckoutService(
     IPaymentGateway paymentGateway,
     IOrderService orderService,
     ICartService cartService,
+    IDeliveryFeeCalculator deliveryFeeCalculator,
     IOptions<PaymentOptions> paymentOptions,
     TimeProvider timeProvider,
     ILogger<CheckoutService> logger) : ICheckoutService
 {
+    private const string UnsupportedCountryMessage = "We don't deliver to this country. Please choose another one.";
+
     private sealed record StartedAttempt(int PaymentId, decimal Amount, string CurrencyCode);
+
+    public async Task<CheckoutSummaryResponse> GetSummaryAsync(Guid userId, string countryCode)
+    {
+        var lines = await cartService.GetLinesAsync(userId);
+        var quote = await pricingService.QuoteAsync(lines);
+        var delivery = await deliveryFeeCalculator.CalculateAsync(countryCode, quote.Total)
+            ?? throw new RequestValidationException("CountryCode", UnsupportedCountryMessage);
+
+        return new CheckoutSummaryResponse(
+            quote.Lines,
+            lines.Sum(line => line.Quantity),
+            quote.Subtotal,
+            quote.DiscountTotal,
+            delivery.Fee,
+            quote.Total + delivery.Fee,
+            quote.CurrencyCode,
+            quote.HasIssues,
+            delivery);
+    }
 
     public async Task<OrderDetailsResponse> PlaceOrderAsync(Guid userId, CheckoutRequest request)
     {
@@ -118,7 +156,12 @@ public sealed class CheckoutService(
                 throw new BusinessRuleException($"Some items in your cart can't be ordered. {string.Join(" ", problems)}");
             }
 
-            var order = BuildOrder(userId, checkoutId, request, quote);
+            // The fee is looked up from the country the customer chose; a fee or total sent by the browser
+            // would simply be ignored (the request has no such fields). No delivery fee, no order.
+            var delivery = await deliveryFeeCalculator.CalculateAsync(request.Address.CountryCode, quote.Total)
+                ?? throw new RequestValidationException("Address.CountryCode", UnsupportedCountryMessage);
+
+            var order = BuildOrder(userId, checkoutId, request, quote, delivery);
 
             if (request.PaymentMethod == PaymentMethod.CashOnDelivery)
             {
@@ -345,7 +388,7 @@ public sealed class CheckoutService(
         order.PaymentStatus = PaymentStatus.Failed;
     }
 
-    private Order BuildOrder(Guid userId, Guid checkoutId, CheckoutRequest request, CartQuoteResponse quote)
+    private Order BuildOrder(Guid userId, Guid checkoutId, CheckoutRequest request, CartQuoteResponse quote, DeliveryQuote delivery)
     {
         var now = timeProvider.GetUtcNow();
         var order = new Order
@@ -357,14 +400,16 @@ public sealed class CheckoutService(
             PaymentStatus = PaymentStatus.Pending,
             PaymentMethod = request.PaymentMethod,
             CurrencyCode = quote.CurrencyCode,
+            // Snapshots: the order keeps what was charged even if prices or delivery fees change later.
             Subtotal = quote.Subtotal,
             DiscountTotal = quote.DiscountTotal,
-            DeliveryFee = quote.DeliveryFee,
-            Total = quote.Total,
+            DeliveryFee = delivery.Fee,
+            Total = quote.Total + delivery.Fee,
             // Strings arrive trimmed by the global JSON converter; the optional line becomes null if blank.
             FullName = request.Address.FullName,
             PhoneNumber = request.Address.PhoneNumber,
-            Country = request.Address.Country,
+            Country = delivery.CountryName,
+            CountryCode = delivery.CountryCode,
             City = request.Address.City,
             StreetAddress = request.Address.StreetAddress,
             BuildingApartmentDetails = TextNormalizer.TrimToNull(request.Address.BuildingApartmentDetails),

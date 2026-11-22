@@ -133,7 +133,7 @@ function CartPage() {
         <aside className="sticky-aside">
           <div className="card stack">
             <h3>Order summary</h3>
-            <OrderTotals totals={cart} />
+            <OrderTotals totals={cart} totalLabel="Total before delivery" />
             {cart.hasIssues && (
               <Alert tone="warning">Some items can’t be ordered as they are. Update or remove them to continue.</Alert>
             )}
@@ -142,10 +142,9 @@ function CartPage() {
             ) : (
               <Link to="/checkout" className="btn btn-lg btn-block">Proceed to checkout <Icon name="arrowRight" size={18} /></Link>
             )}
-            {cart.deliveryFee > 0 && cart.amountUntilFreeDelivery > 0 && !cart.hasIssues && (
-              <Alert>Add {formatPrice(cart.amountUntilFreeDelivery)} more to get free delivery.</Alert>
-            )}
-            <p className="subtle" style={{ fontSize: '0.82rem' }}>Prices and totals are calculated by our server and confirmed when you place your order.</p>
+            <p className="subtle" style={{ fontSize: '0.82rem' }}>
+              The delivery fee depends on your country and is added at checkout. Prices are confirmed by our server when you place your order.
+            </p>
           </div>
         </aside>
       </div>

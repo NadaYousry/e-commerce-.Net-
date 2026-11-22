@@ -9,13 +9,15 @@ import Icon from '../components/ui/Icon'
 import ProductImage from '../components/ui/ProductImage'
 import { Link, useRouter } from '../router'
 import { useStore } from '../store'
+import { useApiQuery } from '../useApiQuery'
 import { useForm } from '../useForm'
 import { validateCheckout } from '../validation'
 
 const initialValues = {
   fullName: '',
   phoneNumber: '',
-  country: 'Egypt',
+  // No default: the delivery fee is only shown once the customer picks a country.
+  countryCode: '',
   city: '',
   streetAddress: '',
   buildingApartmentDetails: '',
@@ -39,6 +41,17 @@ function CheckoutForm() {
   // network error), the server sees the same id and returns the existing order instead of creating another.
   const [checkoutId] = useState(() => crypto.randomUUID())
 
+  const countriesQuery = useApiQuery('/api/delivery/countries')
+  const countries = countriesQuery.data
+  // Whenever the country changes, the server re-prices the cart with that country's delivery fee.
+  // The page never adds the fee itself: it shows the totals exactly as the server calculated them.
+  const summaryQuery = useApiQuery(
+    values.countryCode ? `/api/checkout/summary?country=${encodeURIComponent(values.countryCode)}` : null,
+    { token },
+  )
+  const summary = summaryQuery.data
+  const deliveryError = summaryQuery.error && (summaryQuery.error.fieldErrors?.countryCode ?? summaryQuery.error.message)
+
   async function handleCheckout(event) {
     event.preventDefault()
     setStatus('')
@@ -59,7 +72,7 @@ function CheckoutForm() {
           address: {
             fullName: values.fullName,
             phoneNumber: values.phoneNumber,
-            country: values.country,
+            countryCode: values.countryCode,
             city: values.city,
             streetAddress: values.streetAddress,
             buildingApartmentDetails: values.buildingApartmentDetails.trim() || null,
@@ -84,7 +97,9 @@ function CheckoutForm() {
   }
 
   const fieldProps = (name) => ({ name, value: values[name], error: errors[name], onChange: handleChange, onBlur: handleBlur })
-  const canSubmit = cart.lines.length > 0 && !cart.hasIssues
+  // No order without a delivery fee from the server for the chosen country.
+  const canSubmit = cart.lines.length > 0 && !cart.hasIssues && Boolean(summary) && !summary.hasIssues
+  const deliveryNote = !values.countryCode ? 'Choose a country' : summaryQuery.loading ? 'Calculating…' : 'Unavailable'
 
   return (
     <div className="split-layout">
@@ -98,9 +113,28 @@ function CheckoutForm() {
           <FormField label="Street address" required autoComplete="address-line1" maxLength={200} {...fieldProps('streetAddress')} />
           <FormField label="Building / apartment" autoComplete="address-line2" maxLength={100} {...fieldProps('buildingApartmentDetails')} />
           <div className="form-row">
+            <FormField
+              as="select"
+              label="Country"
+              required
+              autoComplete="country"
+              disabled={!countries}
+              {...fieldProps('countryCode')}
+              error={errors.countryCode ?? deliveryError}
+              hint={summary?.delivery.deliveryEstimate ? `Delivery in ${summary.delivery.deliveryEstimate}` : undefined}
+            >
+              <option value="">{countries ? 'Choose a country' : 'Loading countries…'}</option>
+              {countries?.map((country) => (
+                <option key={country.countryCode} value={country.countryCode}>{country.name}</option>
+              ))}
+            </FormField>
             <FormField label="City" required autoComplete="address-level2" maxLength={100} {...fieldProps('city')} />
-            <FormField label="Country" required autoComplete="country-name" maxLength={100} {...fieldProps('country')} />
           </div>
+          {countriesQuery.error && (
+            <Alert tone="error">
+              Couldn’t load delivery countries. <button type="button" className="link" onClick={countriesQuery.reload}>Try again</button>
+            </Alert>
+          )}
         </section>
 
         <section className="card form-grid">
@@ -138,7 +172,9 @@ function CheckoutForm() {
           {submitting && <span className="spinner" aria-hidden="true" />}
           {submitting
             ? 'Placing your order…'
-            : <><Icon name="lock" size={17} /> {values.paymentMethod === 'MockCard' ? `Pay ${formatPrice(cart.total)}` : `Place order · ${formatPrice(cart.total)}`}</>}
+            : !summary
+              ? 'Choose a delivery country to continue'
+              : <><Icon name="lock" size={17} /> {values.paymentMethod === 'MockCard' ? `Pay ${formatPrice(summary.total)}` : `Place order · ${formatPrice(summary.total)}`}</>}
         </button>
         <p className="subtle" style={{ fontSize: '0.82rem', textAlign: 'center' }}>
           The total is calculated and confirmed by our server when you place the order.
@@ -167,10 +203,12 @@ function CheckoutForm() {
           </div>
 
           <hr className="divider" />
-          <OrderTotals totals={cart} />
+          {summary
+            ? <OrderTotals totals={summary} />
+            : <OrderTotals totals={cart} totalLabel="Total before delivery" deliveryNote={deliveryNote} />}
 
-          {cart.deliveryFee > 0 && cart.amountUntilFreeDelivery > 0 && (
-            <Alert>Add {formatPrice(cart.amountUntilFreeDelivery)} more to get free delivery.</Alert>
+          {summary && summary.deliveryFee > 0 && summary.delivery.amountUntilFreeDelivery > 0 && (
+            <Alert>Add {formatPrice(summary.delivery.amountUntilFreeDelivery)} more to get free delivery to {summary.delivery.countryName}.</Alert>
           )}
           {cart.hasIssues && (
             <Alert tone="warning">Some items can’t be ordered right now. <Link to="/cart" className="link">Review your cart</Link></Alert>
@@ -233,7 +271,7 @@ function CheckoutPage() {
       <div className="page-header">
         <div>
           <h1>Checkout</h1>
-          <p className="muted">Secure checkout. Delivery across Egypt in 2–5 days.</p>
+          <p className="muted">Secure checkout. Choose your country to see the delivery fee and estimate.</p>
         </div>
         <Link to="/cart" className="back-link"><Icon name="arrowLeft" size={16} /> Back to cart</Link>
       </div>

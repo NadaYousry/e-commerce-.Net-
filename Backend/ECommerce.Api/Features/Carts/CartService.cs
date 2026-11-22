@@ -19,16 +19,15 @@ public sealed record UpdateCartItemRequest(
 /// <summary>
 /// The cart as the frontend shows it. Every price, discount and total comes from the database at the time
 /// of the request (via IOrderPricingService), never from anything the browser stored.
+/// There is no delivery fee here: it depends on the country, which is chosen at checkout.
 /// </summary>
+/// <param name="Total">Products only: Subtotal - DiscountTotal, before delivery.</param>
 public sealed record CartResponse(
     IReadOnlyList<QuoteLine> Lines,
     int ItemCount,
     decimal Subtotal,
     decimal DiscountTotal,
-    decimal DeliveryFee,
     decimal Total,
-    decimal? FreeDeliveryThreshold,
-    decimal AmountUntilFreeDelivery,
     string CurrencyCode,
     bool HasIssues,
     // Messages about adjustments the server made, e.g. "Only 3 of 'Lamp' available".
@@ -342,7 +341,7 @@ public sealed class CartService(
 
         if (lines.Count == 0)
         {
-            return new CartResponse([], 0, 0, 0, 0, 0, null, 0, "EGP", false, notices);
+            return new CartResponse([], 0, 0, 0, 0, "EGP", false, notices);
         }
 
         var quote = await pricingService.QuoteAsync(lines);
@@ -351,10 +350,7 @@ public sealed class CartService(
             lines.Sum(line => line.Quantity),
             quote.Subtotal,
             quote.DiscountTotal,
-            quote.DeliveryFee,
             quote.Total,
-            quote.FreeDeliveryThreshold,
-            quote.AmountUntilFreeDelivery,
             quote.CurrencyCode,
             quote.HasIssues,
             notices);

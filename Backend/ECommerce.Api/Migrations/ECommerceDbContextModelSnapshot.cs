@@ -82,6 +82,99 @@ namespace ECommerce.Api.Migrations
                     b.ToTable("CartItems");
                 });
 
+            modelBuilder.Entity("ECommerce.Api.Domain.DeliveryCountry", b =>
+                {
+                    b.Property<string>("CountryCode")
+                        .HasMaxLength(2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DeliveryEstimate")
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Fee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("FreeDeliveryThreshold")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("CountryCode");
+
+                    b.ToTable("DeliveryCountries");
+
+                    b.HasData(
+                        new
+                        {
+                            CountryCode = "EG",
+                            DeliveryEstimate = "2–5 business days",
+                            Fee = 75m,
+                            FreeDeliveryThreshold = 3000m,
+                            IsActive = true,
+                            Name = "Egypt",
+                            SortOrder = 0
+                        },
+                        new
+                        {
+                            CountryCode = "SA",
+                            DeliveryEstimate = "5–8 business days",
+                            Fee = 450m,
+                            FreeDeliveryThreshold = 15000m,
+                            IsActive = true,
+                            Name = "Saudi Arabia",
+                            SortOrder = 1
+                        },
+                        new
+                        {
+                            CountryCode = "AE",
+                            DeliveryEstimate = "5–8 business days",
+                            Fee = 450m,
+                            FreeDeliveryThreshold = 15000m,
+                            IsActive = true,
+                            Name = "United Arab Emirates",
+                            SortOrder = 2
+                        },
+                        new
+                        {
+                            CountryCode = "KW",
+                            DeliveryEstimate = "6–9 business days",
+                            Fee = 500m,
+                            IsActive = true,
+                            Name = "Kuwait",
+                            SortOrder = 3
+                        },
+                        new
+                        {
+                            CountryCode = "QA",
+                            DeliveryEstimate = "6–9 business days",
+                            Fee = 500m,
+                            IsActive = true,
+                            Name = "Qatar",
+                            SortOrder = 4
+                        },
+                        new
+                        {
+                            CountryCode = "JO",
+                            DeliveryEstimate = "4–7 business days",
+                            Fee = 350m,
+                            IsActive = true,
+                            Name = "Jordan",
+                            SortOrder = 5
+                        });
+                });
+
             modelBuilder.Entity("ECommerce.Api.Entities.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -211,6 +304,10 @@ namespace ECommerce.Api.Migrations
                     b.Property<string>("Country")
                         .IsRequired()
                         .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CountryCode")
+                        .HasMaxLength(2)
                         .HasColumnType("TEXT");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")

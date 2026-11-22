@@ -57,8 +57,8 @@ builder.Services.AddHostedService<MaintenanceWorker>();
 builder.Services.AddScoped<IMaintenanceTask, GuestCartCleanupTask>();
 
 // Swappable business rules / integrations: change the class here to change the behaviour app-wide.
-builder.Services.Configure<DeliveryOptions>(builder.Configuration.GetSection("Delivery"));
-builder.Services.AddSingleton<IDeliveryFeeCalculator, FlatRateDeliveryFeeCalculator>();
+// Delivery fees per country, read from the DeliveryCountries table (scoped: it uses the DbContext).
+builder.Services.AddScoped<IDeliveryFeeCalculator, CountryDeliveryFeeCalculator>();
 builder.Services.Configure<PaymentOptions>(builder.Configuration.GetSection("Payments"));
 builder.Services.AddSingleton<IPaymentGateway, MockPaymentGateway>();
 
