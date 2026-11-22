@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { apiRequest, formatPrice, imageUrl } from '../api'
 import AdminLayout from '../components/AdminLayout'
 import FormField from '../components/FormField'
+import PendingImageUploader from '../components/PendingImageUploader'
 import ProductImageManager from '../components/ProductImageManager'
 import { Alert, ErrorState, PageLoader } from '../components/ui/Feedback'
 import Icon from '../components/ui/Icon'
@@ -53,8 +54,13 @@ function ProductForm({ product, categories }) {
     validateProduct,
   )
   const [images, setImages] = useState(product?.images ?? [])
+  // "New product" only: images uploaded to temporary storage, waiting for the product to be created.
+  const [pendingImages, setPendingImages] = useState([])
+  const [primaryKey, setPrimaryKey] = useState(null)
   const [status, setStatus] = useState('')
   const [saving, setSaving] = useState(false)
+  const uploadsBusy = pendingImages.some((item) => item.status === 'uploading')
+  const uploadsFailed = pendingImages.some((item) => item.status === 'error')
 
   function setDiscountType(type) {
     handleChange({ target: { name: 'discountType', value: type, type: 'text' } })
@@ -68,6 +74,11 @@ function ProductForm({ product, categories }) {
     setStatus('')
 
     if (!validateAll(event.currentTarget)) {
+      return
+    }
+
+    if (uploadsBusy || uploadsFailed) {
+      setStatus(uploadsBusy ? 'Please wait until the images finish uploading.' : 'Remove or replace the images that failed to upload.')
       return
     }
 
@@ -87,16 +98,16 @@ function ProductForm({ product, categories }) {
           discountPercent: values.discountType === 'percent' ? discount : null,
           discountAmount: values.discountType === 'amount' ? discount : null,
           isActive: values.isActive,
+          // Create only: the ids of the images already uploaded, in order, and which one is the main image.
+          // The server checks they belong to this admin and moves them into permanent storage with the product.
+          ...(isEdit ? {} : {
+            images: pendingImages.map((item) => ({ uploadId: item.uploadId, isPrimary: item.key === primaryKey })),
+          }),
         },
       })
 
-      if (isEdit) {
-        toast.success('Product saved.')
-        navigate('/admin/products')
-      } else {
-        toast.success('Product created. Now add some images.')
-        navigate(`/admin/products/${saved.id}/edit`)
-      }
+      toast.success(isEdit ? 'Product saved.' : `“${saved.name}” created.`)
+      navigate('/admin/products')
     } catch (error) {
       // The API reports discount problems on DiscountPercent/DiscountAmount; show them on the one discount field.
       const fieldErrors = { ...error.fieldErrors }
@@ -112,6 +123,9 @@ function ProductForm({ product, categories }) {
   const fieldProps = (name) => ({ name, value: values[name], error: errors[name], onChange: handleChange, onBlur: handleBlur })
   const finalPreview = previewFinalPrice(values.price, values.discountType, values.discountValue)
   const primary = images.find((image) => image.isPrimary)
+  const previewSrc = isEdit
+    ? (primary ? imageUrl(primary.url) : null)
+    : pendingImages.find((item) => item.key === primaryKey)?.previewUrl ?? null
   const category = categories.find((item) => String(item.id) === values.categoryId)
 
   return (
@@ -172,9 +186,9 @@ function ProductForm({ product, categories }) {
 
           <div className="form-actions">
             <Link to="/admin/products" className="btn btn-ghost">Cancel</Link>
-            <button type="submit" className="btn" disabled={saving}>
+            <button type="submit" className="btn" disabled={saving || uploadsBusy}>
               {saving && <span className="spinner" aria-hidden="true" />}
-              {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create product'}
+              {saving ? 'Saving…' : uploadsBusy ? 'Uploading images…' : isEdit ? 'Save changes' : 'Create product'}
             </button>
           </div>
         </form>
@@ -187,7 +201,7 @@ function ProductForm({ product, categories }) {
           {isEdit ? (
             <ProductImageManager productId={product.id} images={images} onChange={setImages} />
           ) : (
-            <Alert>Save the product first, then you can upload images.</Alert>
+            <PendingImageUploader items={pendingImages} onChange={setPendingImages} primaryKey={primaryKey} onPrimaryChange={setPrimaryKey} />
           )}
         </section>
       </div>
@@ -196,7 +210,7 @@ function ProductForm({ product, categories }) {
         <span className="eyebrow">Store preview</span>
         <article className={Number(values.stockQuantity) === 0 ? 'product-card is-out-of-stock' : 'product-card'} aria-hidden="true">
           <div className="product-card-media">
-            {primary ? <img src={imageUrl(primary.url)} alt="" /> : <div className="image-placeholder"><Icon name="image" size={32} /></div>}
+            {previewSrc ? <img src={previewSrc} alt="" /> : <div className="image-placeholder"><Icon name="image" size={32} /></div>}
             <div className="product-card-badges">
               {Number(values.stockQuantity) === 0 && <span className="badge badge-dark">Out of stock</span>}
               {values.discountType !== 'none' && values.discountValue && (

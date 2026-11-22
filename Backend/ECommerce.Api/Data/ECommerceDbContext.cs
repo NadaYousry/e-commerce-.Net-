@@ -21,6 +21,7 @@ public sealed class ECommerceDbContext(
     public DbSet<Cart> Carts => Set<Cart>();
     public DbSet<CartItem> CartItems => Set<CartItem>();
     public DbSet<DeliveryCountry> DeliveryCountries => Set<DeliveryCountry>();
+    public DbSet<TemporaryUpload> TemporaryUploads => Set<TemporaryUpload>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -161,6 +162,21 @@ public sealed class ECommerceDbContext(
             entity.Property(country => country.FreeDeliveryThreshold).HasPrecision(18, 2);
             entity.Property(country => country.DeliveryEstimate).HasMaxLength(60);
             entity.HasData(DeliveryCountry.Seed);
+        });
+
+        builder.Entity<TemporaryUpload>(entity =>
+        {
+            entity.Property(upload => upload.StorageKey).HasMaxLength(260).IsRequired();
+            entity.Property(upload => upload.ContentType).HasMaxLength(50).IsRequired();
+            entity.Property(upload => upload.OriginalFileName).HasMaxLength(120).IsRequired();
+            // Stored as a number so "ExpiresAtUtc < now" runs in SQL (see Carts.UpdatedAtUtc).
+            entity.Property(upload => upload.ExpiresAtUtc).HasConversion(new DateTimeOffsetToBinaryConverter());
+            entity.HasIndex(upload => upload.ExpiresAtUtc);
+            entity.HasIndex(upload => upload.UploadedByUserId);
+            entity.HasOne(upload => upload.UploadedBy)
+                .WithMany()
+                .HasForeignKey(upload => upload.UploadedByUserId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Cart>(entity =>

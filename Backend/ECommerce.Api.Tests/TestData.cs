@@ -80,6 +80,7 @@ public static class TestData
 public sealed class InMemoryFileStorage : IFileStorage
 {
     public Dictionary<string, byte[]> Files { get; } = new();
+    public Dictionary<string, DateTimeOffset> Modified { get; } = new();
 
     public async Task<string> SaveAsync(Stream content, string folder, string extension, CancellationToken cancellationToken = default)
     {
@@ -87,14 +88,25 @@ public sealed class InMemoryFileStorage : IFileStorage
         await content.CopyToAsync(buffer, cancellationToken);
         var key = $"{folder}/{Guid.NewGuid():N}{extension}";
         Files[key] = buffer.ToArray();
+        Modified[key] = DateTimeOffset.UtcNow;
         return key;
     }
+
+    public Task<string> CopyAsync(string sourceKey, string destinationFolder, CancellationToken cancellationToken = default) =>
+        SaveAsync(new MemoryStream(Files[sourceKey]), destinationFolder, Path.GetExtension(sourceKey), cancellationToken);
 
     public Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
     {
         Files.Remove(storageKey);
+        Modified.Remove(storageKey);
         return Task.CompletedTask;
     }
+
+    public Task<IReadOnlyList<StoredFile>> ListAsync(string folder, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<StoredFile>>(Files.Keys
+            .Where(key => key.StartsWith($"{folder}/", StringComparison.Ordinal))
+            .Select(key => new StoredFile(key, Modified[key]))
+            .ToList());
 
     public string GetPublicUrl(string storageKey) => $"/uploads/{storageKey}";
 }

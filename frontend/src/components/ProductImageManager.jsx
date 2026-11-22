@@ -1,13 +1,12 @@
 import { useRef, useState } from 'react'
 import { apiRequest, imageUrl } from '../api'
 import { useStore } from '../store'
+import { ACCEPTED_TYPES, MAX_SIZE_MB, checkFiles, uploadTemporary } from '../imageUpload'
 import { useConfirm } from './ui/ConfirmDialog'
 import { Alert } from './ui/Feedback'
 import Icon from './ui/Icon'
 import { useToast } from './ui/Toast'
 
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
-const MAX_SIZE_MB = 5
 const MAX_FILES = 5
 
 /**
@@ -29,9 +28,7 @@ function ProductImageManager({ productId, images, onChange }) {
     const files = Array.from(fileList)
     setError('')
 
-    const problems = files
-      .filter((file) => !ACCEPTED_TYPES.includes(file.type) || file.size > MAX_SIZE_MB * 1024 * 1024)
-      .map((file) => `“${file.name}” must be a JPG, PNG or WebP image up to ${MAX_SIZE_MB} MB.`)
+    const problems = checkFiles(files)
     if (files.length > MAX_FILES) {
       problems.push(`Upload up to ${MAX_FILES} images at a time.`)
     }
@@ -40,12 +37,15 @@ function ProductImageManager({ productId, images, onChange }) {
       return
     }
 
-    const form = new FormData()
-    files.forEach((file) => form.append('files', file))
-
     setUploading(true)
     try {
-      const updated = await apiRequest(`/api/admin/products/${productId}/images`, { method: 'POST', token, body: form })
+      // Same two steps as on the "New product" page: upload to temporary storage, then attach the ids.
+      const uploads = await uploadTemporary(files, token)
+      const updated = await apiRequest(`/api/admin/products/${productId}/images`, {
+        method: 'POST',
+        token,
+        body: { images: uploads.map((upload) => ({ uploadId: upload.id })) },
+      })
       onChange(updated)
       toast.success(`${files.length} ${files.length === 1 ? 'image' : 'images'} uploaded.`)
     } catch (err) {

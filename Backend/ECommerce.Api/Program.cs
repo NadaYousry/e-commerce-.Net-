@@ -1,6 +1,8 @@
 using ECommerce.Api.Data;
 using ECommerce.Api.Entities;
 using ECommerce.Api.Features.Carts;
+using ECommerce.Api.Features.Catalog;
+using ECommerce.Api.Features.ProductImages;
 using ECommerce.Api.Infrastructure.BackgroundJobs;
 using ECommerce.Api.OpenApi;
 using ECommerce.Api.Seeding;
@@ -38,6 +40,8 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ICheckoutService, CheckoutService>();
 builder.Services.AddScoped<IProductCatalogService, ProductCatalogService>();
 builder.Services.AddScoped<IProductImageService, ProductImageService>();
+builder.Services.AddScoped<IProductAdminService, ProductAdminService>();
+builder.Services.AddScoped<ITemporaryUploadService, TemporaryUploadService>();
 builder.Services.AddScoped<IOrderPricingService, OrderPricingService>();
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
@@ -55,6 +59,7 @@ builder.Services.AddSingleton<CartOwnerResolver>();
 builder.Services.Configure<MaintenanceOptions>(builder.Configuration.GetSection("Maintenance"));
 builder.Services.AddHostedService<MaintenanceWorker>();
 builder.Services.AddScoped<IMaintenanceTask, GuestCartCleanupTask>();
+builder.Services.AddScoped<IMaintenanceTask, TemporaryUploadCleanupTask>();
 
 // Swappable business rules / integrations: change the class here to change the behaviour app-wide.
 // Delivery fees per country, read from the DeliveryCountries table (scoped: it uses the DbContext).
@@ -154,14 +159,15 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-// Serve uploaded images, e.g. GET /uploads/products/3f2a....jpg
+// Serve product images, e.g. GET /uploads/products/3f2a....jpg. Only the products folder is public:
+// temporary uploads (uploads/temp) are never reachable by URL.
 var fileStorageOptions = app.Configuration.GetSection("FileStorage").Get<FileStorageOptions>() ?? new FileStorageOptions();
-var uploadsRoot = fileStorageOptions.ResolveRootPath(app.Environment.ContentRootPath);
-Directory.CreateDirectory(uploadsRoot);
+var productImagesRoot = Path.Combine(fileStorageOptions.ResolveRootPath(app.Environment.ContentRootPath), StorageFolders.Products);
+Directory.CreateDirectory(productImagesRoot);
 app.UseStaticFiles(new StaticFileOptions
 {
-    FileProvider = new PhysicalFileProvider(uploadsRoot),
-    RequestPath = fileStorageOptions.RequestPath,
+    FileProvider = new PhysicalFileProvider(productImagesRoot),
+    RequestPath = $"{fileStorageOptions.RequestPath.TrimEnd('/')}/{StorageFolders.Products}",
 });
 
 app.UseCors("Frontend");

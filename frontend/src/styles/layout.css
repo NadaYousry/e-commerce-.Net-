@@ -891,3 +891,35 @@
 .preview-card .product-card {
   pointer-events: none;
 }
+
+/* Upload state on a pending image (New product page). */
+.image-tile.has-error {
+  border-color: var(--color-danger);
+}
+
+.image-tile.has-error img {
+  opacity: 0.45;
+}
+
+.image-tile-status {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.image-tile-status .spinner {
+  width: 12px;
+  height: 12px;
+}
+
+.image-tile-status.is-error {
+  color: var(--color-danger);
+}

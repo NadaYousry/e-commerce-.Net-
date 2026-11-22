@@ -5,6 +5,12 @@ public sealed class ImageUploadOptions
     public long MaxFileSizeBytes { get; set; } = 5 * 1024 * 1024;
     public int MaxFilesPerUpload { get; set; } = 5;
     public int MaxImagesPerProduct { get; set; } = 10;
+
+    /// <summary>Images uploaded for a product that is never created are deleted after this long.</summary>
+    public int TemporaryUploadLifetimeHours { get; set; } = 24;
+
+    /// <summary>Caps unsaved uploads per admin, so the temporary folder can't be filled up.</summary>
+    public int MaxPendingUploadsPerUser { get; set; } = 30;
 }
 
 /// <summary>
@@ -26,6 +32,9 @@ public static class ImageUploadValidator
     ];
 
     public const string AllowedTypesText = "JPG, PNG or WebP";
+
+    /// <summary>The content type matching a validated extension (from the file's signature, not the browser's claim).</summary>
+    public static string ContentTypeFor(string extension) => Formats.Single(format => format.Extension == extension).ContentTypes[0];
 
     /// <summary>Returns the normalized extension to save the file with, or an error message.</summary>
     public static async Task<(string? Extension, string? Error)> ValidateAsync(IFormFile file, ImageUploadOptions options)
