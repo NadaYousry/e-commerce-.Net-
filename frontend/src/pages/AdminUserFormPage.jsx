@@ -2,8 +2,12 @@ import { useState } from 'react'
 import { apiRequest } from '../api'
 import AdminLayout from '../components/AdminLayout'
 import FormField from '../components/FormField'
+import { Alert } from '../components/ui/Feedback'
+import Icon from '../components/ui/Icon'
+import { useToast } from '../components/ui/Toast'
 import { Link, useRouter } from '../router'
 import { useStore } from '../store'
+import { useApiQuery } from '../useApiQuery'
 import { useForm } from '../useForm'
 import { PASSWORD_RULES, validateNewUser } from '../validation'
 
@@ -11,12 +15,19 @@ const emptyUser = {
   displayName: '',
   email: '',
   password: '',
-  role: 'User',
+  role: 'Customer',
+}
+
+const ROLE_HINTS = {
+  Admin: 'Admins only see the dashboard: they manage products, categories, orders and users.',
+  Customer: 'Customers use the storefront: they shop, check out and track their own orders.',
 }
 
 function UserForm() {
   const { token } = useStore()
   const { navigate } = useRouter()
+  const toast = useToast()
+  const roles = useApiQuery('/api/admin/roles', { token }).data ?? []
   const { values, errors, handleChange, handleBlur, validateAll, applyServerError } = useForm(emptyUser, validateNewUser)
   const [status, setStatus] = useState('')
   const [saving, setSaving] = useState(false)
@@ -32,38 +43,20 @@ function UserForm() {
     setSaving(true)
 
     try {
-      await apiRequest('/api/admin/users', {
-        method: 'POST',
-        token,
-        body: {
-          displayName: values.displayName.trim(),
-          email: values.email.trim(),
-          password: values.password,
-          role: values.role,
-        },
-      })
-
-      navigate('/admin/users?saved=created')
+      const created = await apiRequest('/api/admin/users', { method: 'POST', token, body: values })
+      toast.success(`${created.displayName} was added as ${created.role === 'Admin' ? 'an admin' : `a ${created.role.toLowerCase()}`}.`)
+      navigate('/admin/users')
     } catch (error) {
       setStatus(applyServerError(error))
       setSaving(false)
     }
   }
 
-  const fieldProps = (name) => ({
-    name,
-    value: values[name],
-    error: errors[name],
-    onChange: handleChange,
-    onBlur: handleBlur,
-  })
+  const fieldProps = (name) => ({ name, value: values[name], error: errors[name], onChange: handleChange, onBlur: handleBlur })
 
   return (
-    <form className="panel checkout-panel user-form" onSubmit={handleSubmit} noValidate>
-      <h2>Add user</h2>
-      <p className="muted form-note">Fields marked <span className="required-mark">*</span> are required.</p>
-
-      <FormField label="Display name" required autoComplete="off" maxLength={60} {...fieldProps('displayName')} />
+    <form className="card form-grid" style={{ maxWidth: 620 }} onSubmit={handleSubmit} noValidate>
+      <FormField label="Name" required autoComplete="off" maxLength={60} {...fieldProps('displayName')} />
       <FormField label="Email" type="email" required autoComplete="off" {...fieldProps('email')} />
       <FormField
         label="Temporary password"
@@ -79,28 +72,25 @@ function UserForm() {
           const met = rule.test(values.password)
           return (
             <li key={rule.label} className={met ? 'met' : ''}>
-              {met ? '✓' : '•'} {rule.label}
+              <Icon name={met ? 'check' : 'minus'} size={14} /> {rule.label}
             </li>
           )
         })}
       </ul>
 
-      <FormField
-        label="Role"
-        as="select"
-        required
-        hint={values.role === 'Admin' ? 'Admins can access the dashboard and manage products and users.' : 'Regular users can shop and place orders.'}
-        {...fieldProps('role')}
-      >
-        <option value="User">User</option>
-        <option value="Admin">Admin</option>
+      <FormField label="Role" as="select" required hint={ROLE_HINTS[values.role]} {...fieldProps('role')}>
+        {roles.length === 0 && <option value="Customer">Customer</option>}
+        {roles.map((role) => <option key={role.id} value={role.name}>{role.name}</option>)}
       </FormField>
 
-      {status && <div className="status-box error" role="alert">{status}</div>}
+      {status && <Alert tone="error">{status}</Alert>}
 
-      <div className="purchase-row">
-        <button type="submit" disabled={saving}>{saving ? 'Creating...' : 'Create user'}</button>
-        <Link to="/admin/users" className="back-link">Cancel</Link>
+      <div className="form-actions">
+        <Link to="/admin/users" className="btn btn-ghost">Cancel</Link>
+        <button type="submit" className="btn" disabled={saving}>
+          {saving && <span className="spinner" aria-hidden="true" />}
+          {saving ? 'Creating…' : 'Create user'}
+        </button>
       </div>
     </form>
   )
@@ -110,7 +100,13 @@ function AdminUserFormPage() {
   return (
     <AdminLayout>
       <div className="page">
-        <Link to="/admin/users" className="back-link">← Back to users</Link>
+        <Link to="/admin/users" className="back-link"><Icon name="arrowLeft" size={16} /> Users</Link>
+        <div className="page-header">
+          <div>
+            <h1>New user</h1>
+            <p className="muted">Only admins can create accounts with a specific role.</p>
+          </div>
+        </div>
         <UserForm />
       </div>
     </AdminLayout>

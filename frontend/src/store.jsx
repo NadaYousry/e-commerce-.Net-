@@ -1,28 +1,84 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { onUnauthorized } from './api'
+import { useRouter } from './router'
 
 const StoreContext = createContext(null)
 
 function readJson(key, fallback) {
-  const raw = localStorage.getItem(key)
-  return raw ? JSON.parse(raw) : fallback
+  try {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+// Reads the "exp" claim (seconds since 1970) from the JWT payload. Decoding is fine here:
+// it's only used to log out on time. The server still verifies the signature on every request.
+function tokenExpiry(token) {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return payload.exp * 1000
+  } catch {
+    return 0
+  }
+}
+
+function readSession() {
+  const token = localStorage.getItem('token') ?? ''
+  const user = readJson('user', null)
+  if (!token || !user || tokenExpiry(token) <= Date.now()) {
+    return { token: '', user: null }
+  }
+  return { token, user }
+}
+
+function persist(key, value) {
+  if (value === null || value === '') {
+    localStorage.removeItem(key)
+  } else {
+    localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value))
+  }
 }
 
 export function StoreProvider({ children }) {
+  const { navigate } = useRouter()
   const [cart, setCart] = useState(() => readJson('cart', []))
-  const [token, setToken] = useState(localStorage.getItem('token') ?? '')
-  const [user, setUser] = useState(() => readJson('user', null))
+  const [session, setSession] = useState(readSession)
+  const { token, user } = session
 
   useEffect(() => {
-    localStorage.setItem('cart', JSON.stringify(cart))
+    persist('cart', cart.length ? cart : null)
   }, [cart])
 
   useEffect(() => {
-    localStorage.setItem('token', token)
-  }, [token])
+    persist('token', token)
+    persist('user', user)
+  }, [token, user])
 
+  // Clears everything tied to the signed-in user: token, profile and cart.
+  const logout = useCallback(() => {
+    setSession({ token: '', user: null })
+    setCart([])
+  }, [])
+
+  const endSession = useCallback(() => {
+    logout()
+    const here = window.location.pathname + window.location.search
+    navigate(`/login?expired=1&redirect=${encodeURIComponent(here)}`, { replace: true })
+  }, [logout, navigate])
+
+  // Any 401 on an authenticated request (expired, deactivated, role changed) ends the session.
+  useEffect(() => onUnauthorized(endSession), [endSession])
+
+  // Also sign out when the token's lifetime runs out while the app is open.
   useEffect(() => {
-    localStorage.setItem('user', JSON.stringify(user))
-  }, [user])
+    if (!token) {
+      return undefined
+    }
+    const timer = setTimeout(endSession, Math.max(0, tokenExpiry(token) - Date.now()))
+    return () => clearTimeout(timer)
+  }, [token, endSession])
 
   // The cart keeps a snapshot of name/price/image for display. The backend re-prices everything
   // (POST /api/cart/quote and checkout), so these values are never trusted for totals.
@@ -95,13 +151,10 @@ export function StoreProvider({ children }) {
   }
 
   function signIn(data) {
-    setToken(data.token)
-    setUser({ email: data.email, displayName: data.displayName, roles: data.roles ?? [] })
-  }
-
-  function logout() {
-    setToken('')
-    setUser(null)
+    setSession({
+      token: data.token,
+      user: { email: data.email, displayName: data.displayName, roles: data.roles ?? [] },
+    })
   }
 
   const subtotal = useMemo(
@@ -114,14 +167,16 @@ export function StoreProvider({ children }) {
     [cart],
   )
 
-  // UI hint only; the API enforces the Admin role on every admin endpoint.
+  // UI hints only; the API enforces roles on every endpoint.
   const isAdmin = Boolean(user?.roles?.includes('Admin'))
+  const isCustomer = Boolean(user?.roles?.includes('Customer'))
 
   const value = {
     cart,
     token,
     user,
     isAdmin,
+    isCustomer,
     subtotal,
     itemCount,
     addToCart,

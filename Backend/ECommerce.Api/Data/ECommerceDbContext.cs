@@ -22,8 +22,7 @@ public sealed class ECommerceDbContext(
 
         builder.Entity<ApplicationUser>(entity =>
         {
-            entity.Property(user => user.DisplayName).HasMaxLength(120).IsRequired();
-            entity.HasIndex(user => user.NormalizedEmail)
+            entity.Property(user => user.DisplayName).HasMaxLength(120).IsRequired();            entity.HasIndex(user => user.NormalizedEmail)
                 .IsUnique()
                 .HasDatabaseName("EmailIndex");
             entity.HasMany(user => user.Orders)

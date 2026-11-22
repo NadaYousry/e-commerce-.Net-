@@ -8,7 +8,8 @@ namespace ECommerce.Api.Controllers;
 
 [ApiController]
 [Route("api")]
-[Authorize]
+// Shopping is for customers: admins (and any future non-customer role) get 403 here, not just a hidden button.
+[Authorize(Roles = AppRoles.Customer)]
 public sealed class CheckoutController(ICheckoutService checkoutService, IWebHostEnvironment environment) : ControllerBase
 {
     [HttpPost("checkout")]

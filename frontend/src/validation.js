@@ -82,15 +82,22 @@ export function validateRegister(values) {
   })
 }
 
-export const USER_ROLES = ['User', 'Admin']
-
-// Mirrors CreateUserRequest in Backend/ECommerce.Api/Controllers/AdminUsersController.cs.
+// Mirrors CreateUserRequest in Backend/ECommerce.Api/Services/UserManagementService.cs.
+// Roles come from GET /api/admin/roles and are re-checked against the database by the API.
 export function validateNewUser(values) {
   return compact({
-    displayName: checkText(values.displayName, 'Display name', { min: 2, max: 60 }),
+    displayName: checkText(values.displayName, 'Name', { min: 2, max: 60 }),
     email: checkEmail(values.email),
     password: checkNewPassword(values.password),
-    role: USER_ROLES.includes(values.role) ? undefined : 'Choose a role.',
+    role: values.role ? undefined : 'Choose a role.',
+  })
+}
+
+// Mirrors UpdateUserRequest.
+export function validateUserDetails(values) {
+  return compact({
+    displayName: checkText(values.displayName, 'Name', { min: 2, max: 60 }),
+    email: checkEmail(values.email),
   })
 }
 

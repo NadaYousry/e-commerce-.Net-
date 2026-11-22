@@ -9,6 +9,9 @@ public sealed class NotFoundException(string message) : Exception(message);
 /// <summary>The request is valid but breaks a business rule (out of stock, already paid...). Returned as 409.</summary>
 public sealed class BusinessRuleException(string message) : Exception(message);
 
+/// <summary>The caller is known but not allowed to do this (e.g. a deactivated account signing in). Returned as 403.</summary>
+public sealed class ForbiddenException(string message) : Exception(message);
+
 /// <summary>
 /// Turns the exceptions above (and RequestValidationException) into ProblemDetails responses,
 /// so services can simply throw and controllers don't need try/catch blocks.
@@ -27,6 +30,7 @@ public sealed class ApiExceptionHandler(IProblemDetailsService problemDetailsSer
             },
             NotFoundException notFound => new ProblemDetails { Status = StatusCodes.Status404NotFound, Title = notFound.Message },
             BusinessRuleException rule => new ProblemDetails { Status = StatusCodes.Status409Conflict, Title = rule.Message },
+            ForbiddenException forbidden => new ProblemDetails { Status = StatusCodes.Status403Forbidden, Title = forbidden.Message },
             _ => null,
         };
 

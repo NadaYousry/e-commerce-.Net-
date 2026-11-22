@@ -453,8 +453,24 @@ a {
   transition: background var(--transition), color var(--transition), box-shadow var(--transition);
 }
 
-.segmented button[aria-pressed='true'] {
+.segmented a {
+  flex: 1;
+  padding: 9px 16px;
+  border-radius: var(--radius-pill);
+  font-size: 0.88rem;
+  font-weight: 550;
+  text-align: center;
+  color: var(--color-text-muted);
+  transition: background var(--transition), color var(--transition), box-shadow var(--transition);
+}
+
+.segmented button[aria-pressed='true'],
+.segmented a[aria-current='page'] {
   background: var(--color-surface);
   color: var(--color-text);
   box-shadow: var(--shadow-sm);
+}
+
+.segmented-block {
+  display: flex;
 }

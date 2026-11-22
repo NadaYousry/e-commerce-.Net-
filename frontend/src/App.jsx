@@ -1,5 +1,6 @@
+import { useEffect } from 'react'
 import Layout from './components/Layout'
-import { EmptyState } from './components/ui/Feedback'
+import { EmptyState, PageLoader } from './components/ui/Feedback'
 import AdminCategoriesPage from './pages/AdminCategoriesPage'
 import AdminProductFormPage from './pages/AdminProductFormPage'
 import AdminProductsPage from './pages/AdminProductsPage'
@@ -13,6 +14,7 @@ import OrderDetailsPage from './pages/OrderDetailsPage'
 import OrdersPage from './pages/OrdersPage'
 import ProductDetailsPage from './pages/ProductDetailsPage'
 import { Link, useRouter } from './router'
+import { useStore } from './store'
 
 // Admin pages render their own AdminLayout (sidebar shell); they are never wrapped in the storefront layout.
 function renderAdminPage(pathname) {
@@ -79,11 +81,26 @@ function NotFound() {
   )
 }
 
+function Redirect({ to }) {
+  const { navigate } = useRouter()
+  useEffect(() => {
+    navigate(to, { replace: true })
+  }, [to, navigate])
+  return <PageLoader label="Redirecting…" />
+}
+
 function App() {
   const { pathname } = useRouter()
+  const { isAdmin } = useStore()
 
   if (pathname.startsWith('/admin')) {
+    // Non-admins are sent away by RequireAdmin inside AdminLayout (the API also returns 403).
     return renderAdminPage(pathname) ?? <Layout><NotFound /></Layout>
+  }
+
+  // Admins get the dashboard only, never the storefront (the API also refuses them checkout).
+  if (isAdmin) {
+    return <Redirect to="/admin" />
   }
 
   return <Layout>{renderStorePage(pathname) ?? <NotFound />}</Layout>

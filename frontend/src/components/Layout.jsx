@@ -6,7 +6,7 @@ import Icon from './ui/Icon'
 const CURRENT_YEAR = new Date().getFullYear()
 
 function Layout({ children }) {
-  const { user, isAdmin, itemCount, logout } = useStore()
+  const { user, itemCount, logout } = useStore()
   const { pathname, navigate } = useRouter()
 
   function navClass(isActive) {
@@ -33,11 +33,6 @@ function Layout({ children }) {
             {user && (
               <Link to="/orders" className={navClass(pathname.startsWith('/orders'))}>
                 <Icon name="clipboard" size={17} /><span className="nav-label">Orders</span>
-              </Link>
-            )}
-            {isAdmin && (
-              <Link to="/admin" className={navClass(pathname.startsWith('/admin'))}>
-                <Icon name="grid" size={17} /><span className="nav-label">Dashboard</span>
               </Link>
             )}
             <Link to="/cart" className={navClass(pathname === '/cart')} aria-label={`Cart, ${itemCount} items`}>

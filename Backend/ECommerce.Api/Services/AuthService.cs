@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using System.ComponentModel.DataAnnotations;
+using ECommerce.Api.Data;
 using ECommerce.Api.Entities;
 using Microsoft.AspNetCore.Identity;
 
@@ -43,8 +44,13 @@ public interface IAuthService
     Task<AuthResponse?> LoginAsync(LoginRequest request);
 }
 
-public sealed class AuthService(UserManager<ApplicationUser> userManager, IJwtTokenService jwtTokenService) : IAuthService
+public sealed class AuthService(
+    UserManager<ApplicationUser> userManager,
+    IJwtTokenService jwtTokenService,
+    ECommerceDbContext dbContext) : IAuthService
 {
+    // Public sign-up always creates a Customer. The request has no role field, so a role can't be over-posted;
+    // only admins can create users with other roles (AdminUsersController).
     public async Task<AuthResponse?> RegisterAsync(RegisterRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.DisplayName) ||
@@ -70,12 +76,22 @@ public sealed class AuthService(UserManager<ApplicationUser> userManager, IJwtTo
             UserName = email,
         };
 
+        // The user row and its role link are saved together: no user is left without a role.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+
         var creation = await userManager.CreateAsync(user, request.Password);
         if (!creation.Succeeded)
         {
             throw new RequestValidationException(IdentityErrorMapper.ToFieldErrors(creation.Errors));
         }
 
+        var roleResult = await userManager.AddToRoleAsync(user, AppRoles.Customer);
+        if (!roleResult.Succeeded)
+        {
+            throw new InvalidOperationException($"Could not assign the Customer role: {string.Join(" ", roleResult.Errors.Select(e => e.Description))}");
+        }
+
+        await transaction.CommitAsync();
         return await CreateResponseAsync(user);
     }
 
@@ -96,6 +112,12 @@ public sealed class AuthService(UserManager<ApplicationUser> userManager, IJwtTo
         if (!isPasswordValid)
         {
             return null;
+        }
+
+        // Only revealed after a correct password, so it doesn't tell strangers which emails exist.
+        if (!user.IsActive)
+        {
+            throw new ForbiddenException("This account has been deactivated. Please contact the store for help.");
         }
 
         return await CreateResponseAsync(user);

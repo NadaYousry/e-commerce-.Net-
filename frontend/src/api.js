@@ -33,6 +33,19 @@ export function toQueryString(params) {
   return text ? `?${text}` : ''
 }
 
+// The store registers a handler here so that any 401 on an authenticated request
+// (expired token, deactivated user, changed role) signs the user out in one place.
+let unauthorizedHandler = null
+
+export function onUnauthorized(handler) {
+  unauthorizedHandler = handler
+  return () => {
+    if (unauthorizedHandler === handler) {
+      unauthorizedHandler = null
+    }
+  }
+}
+
 export async function apiRequest(path, { token, body, ...options } = {}) {
   const headers = { ...options.headers }
   const isForm = body instanceof FormData
@@ -53,6 +66,11 @@ export async function apiRequest(path, { token, body, ...options } = {}) {
   })
 
   const data = await response.json().catch(() => null)
+
+  // Only for requests that sent a token: a wrong password on /login is also a 401 but isn't a lost session.
+  if (response.status === 401 && token) {
+    unauthorizedHandler?.()
+  }
 
   if (!response.ok) {
     const error = new Error(

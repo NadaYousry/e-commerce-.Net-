@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json.Serialization;
 
@@ -36,6 +37,7 @@ builder.Services.AddScoped<ICheckoutService, CheckoutService>();
 builder.Services.AddScoped<IProductCatalogService, ProductCatalogService>();
 builder.Services.AddScoped<IProductImageService, ProductImageService>();
 builder.Services.AddScoped<IOrderPricingService, OrderPricingService>();
+builder.Services.AddScoped<IUserManagementService, UserManagementService>();
 
 builder.Services.Configure<FileStorageOptions>(builder.Configuration.GetSection("FileStorage"));
 builder.Services.Configure<ImageUploadOptions>(builder.Configuration.GetSection("ImageUpload"));
@@ -78,6 +80,25 @@ builder.Services
             ValidAudience = jwtSettings.Audience,
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromMinutes(1)
+        };
+
+        // A signature check alone would accept a token until it expires. This extra check (one small
+        // query per request) rejects tokens of deactivated users and tokens issued before a role/email
+        // change, because those changes give the user a new SecurityStamp.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userManager = context.HttpContext.RequestServices.GetRequiredService<UserManager<ApplicationUser>>();
+                var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var tokenStamp = context.Principal?.FindFirstValue(AppClaimTypes.SecurityStamp);
+                var user = userId is null ? null : await userManager.FindByIdAsync(userId);
+
+                if (user is null || !user.IsActive || string.IsNullOrEmpty(tokenStamp) || tokenStamp != user.SecurityStamp)
+                {
+                    context.Fail("This session is no longer valid. Please sign in again.");
+                }
+            },
         };
     });
 
@@ -122,6 +143,12 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+// Roles must exist in every environment (registration assigns "Customer").
+await using (var roleScope = app.Services.CreateAsyncScope())
+{
+    await RoleSeeder.SeedAsync(roleScope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>());
+}
 
 if (app.Environment.IsDevelopment())
 {
