@@ -5,13 +5,13 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ECommerce.Api.Features.Catalog;
 
-/// <summary>Product management for admins. HTTP only: every rule lives in ProductAdminService.</summary>
+/// <summary>Product management for admins and editors. HTTP only: every rule lives in ProductAdminService.</summary>
 [ApiController]
 [Route("api/admin/products")]
-[Authorize(Roles = AppRoles.Admin)]
+[Authorize(Roles = AppRoles.CatalogManagers)]
 public sealed class AdminProductsController(IProductCatalogService catalogService, IProductAdminService productAdminService) : ControllerBase
 {
-    // Unlike the public endpoint, admins also see inactive products.
+    // Unlike the public endpoint, admins and editors also see inactive products.
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<ProductListItemResponse>>> GetProducts([FromQuery] ProductQuery query) =>
         Ok(await catalogService.SearchAsync(query, includeInactive: true));

@@ -39,13 +39,46 @@ public sealed record LoginRequest
     public string Password { get; set; } = string.Empty;
 }
 
+/// <summary>Accepting a staff invitation: the link's user id and token, plus the password the user chose.</summary>
+public sealed record AcceptInvitationRequest
+{
+    [Required(ErrorMessage = "The invitation link is incomplete.")]
+    public Guid? UserId { get; set; }
+
+    [JsonConverter(typeof(RawStringConverter))]
+    [Required(ErrorMessage = "The invitation link is incomplete.")]
+    public string Token { get; set; } = string.Empty;
+
+    [JsonConverter(typeof(RawStringConverter))]
+    [Required(ErrorMessage = "Password is required.")]
+    [StringLength(100, MinimumLength = ValidationRules.PasswordMinLength, ErrorMessage = "Password must be between 8 and 100 characters.")]
+    public string NewPassword { get; set; } = string.Empty;
+}
+
+public sealed record ChangePasswordRequest
+{
+    [JsonConverter(typeof(RawStringConverter))]
+    [Required(ErrorMessage = "Current password is required.")]
+    public string CurrentPassword { get; set; } = string.Empty;
+
+    [JsonConverter(typeof(RawStringConverter))]
+    [Required(ErrorMessage = "Password is required.")]
+    [StringLength(100, MinimumLength = ValidationRules.PasswordMinLength, ErrorMessage = "Password must be between 8 and 100 characters.")]
+    public string NewPassword { get; set; } = string.Empty;
+}
+
 /// <param name="CartNotices">What changed while the guest cart was merged into the account's cart (e.g. a sold-out item).</param>
+/// <param name="MustChangePassword">
+/// The user signed in with an admin-issued temporary password. The token carries no roles until they change it,
+/// so every endpoint except change-password and logout refuses it.
+/// </param>
 public sealed record AuthResponse(
     string Token,
     string Email,
     string DisplayName,
     IReadOnlyCollection<string> Roles,
-    IReadOnlyList<string>? CartNotices = null);
+    IReadOnlyList<string>? CartNotices = null,
+    bool MustChangePassword = false);
 
 public interface IAuthService
 {
@@ -62,6 +95,12 @@ public interface IAuthService
     /// cart: it moves to the browser's guest token so the products stay in the cart after sign-out.
     /// </summary>
     Task LogoutAsync(Guid userId, string guestCartTokenHash);
+
+    /// <summary>Sets the password of an invited staff user from their email link, then signs them in.</summary>
+    Task<AuthResponse> AcceptInvitationAsync(AcceptInvitationRequest request);
+
+    /// <summary>Changes the signed-in user's password and returns a fresh token (the old one stops working).</summary>
+    Task<AuthResponse> ChangePasswordAsync(Guid userId, ChangePasswordRequest request);
 }
 
 public sealed class AuthService(
@@ -95,7 +134,7 @@ public sealed class AuthService(
 
         // The user row and its role link are saved together: no user is left without a role.
         await using var transaction = await dbContext.Database.BeginTransactionAsync();
-
+        //  secuirity stamp is generated automatically by UserManager.CreateAsync, so the token issued below is valid immediately.
         var creation = await userManager.CreateAsync(user, request.Password);
         if (!creation.Succeeded)
         {
@@ -144,7 +183,7 @@ public sealed class AuthService(
             throw new ForbiddenException("This account has been deactivated. Please contact the store for help.");
         }
 
-        // Only customers have carts. An admin signing in leaves the guest cart with the browser.
+        // Only customers have carts. Staff (admin/editor) signing in leave the guest cart with the browser.
         var notices = await userManager.IsInRoleAsync(user, AppRoles.Customer)
             ? await MergeGuestCartAsync(guestCartTokenHash, user.Id)
             : null;
@@ -176,10 +215,93 @@ public sealed class AuthService(
         }
     }
 
+    public async Task<AuthResponse> AcceptInvitationAsync(AcceptInvitationRequest request)
+    {
+        // Same message for an unknown user, a used link and an expired one: the link alone proves nothing more.
+        var invalidLink = new RequestValidationException("Token", "This invitation link is invalid, expired or already used. Ask an admin to send a new one, or sign in with your temporary password.");
+        var user = await userManager.FindByIdAsync(request.UserId!.Value.ToString());
+        if (user is null || !user.MustChangePassword)
+        {
+            throw invalidLink;
+        }
+
+        if (!user.IsActive)
+        {
+            throw new ForbiddenException("This account has been deactivated. Please contact the store for help.");
+        }
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+        // Checks the token (signature, expiry, SecurityStamp) and the password rules, then sets the password and
+        // issues a new stamp, which makes this link (and any token from the temporary password) unusable.
+        var result = await userManager.ResetPasswordAsync(user, request.Token, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            if (result.Errors.Any(error => error.Code == nameof(IdentityErrorDescriber.InvalidToken)))
+            {
+                throw invalidLink;
+            }
+
+            throw new RequestValidationException(NewPasswordErrors(result.Errors));
+        }
+
+        await CompletePasswordChangeAsync(user);
+        await transaction.CommitAsync();
+        return await CreateResponseAsync(user);
+    }
+
+    public async Task<AuthResponse> ChangePasswordAsync(Guid userId, ChangePasswordRequest request)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString()) ?? throw new UnauthenticatedException("Please sign in again.");
+
+        if (request.NewPassword == request.CurrentPassword)
+        {
+            throw new RequestValidationException(nameof(ChangePasswordRequest.NewPassword), "Choose a password that's different from your current one.");
+        }
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+        // Also issues a new SecurityStamp: tokens from before the change (including the restricted one) stop working.
+        var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            if (result.Errors.Any(error => error.Code == nameof(IdentityErrorDescriber.PasswordMismatch)))
+            {
+                throw new RequestValidationException(nameof(ChangePasswordRequest.CurrentPassword), "Your current password is incorrect.");
+            }
+
+            throw new RequestValidationException(NewPasswordErrors(result.Errors));
+        }
+
+        await CompletePasswordChangeAsync(user);
+        await transaction.CommitAsync();
+        return await CreateResponseAsync(user);
+    }
+
+    private async Task CompletePasswordChangeAsync(ApplicationUser user)
+    {
+        if (!user.MustChangePassword)
+        {
+            return;
+        }
+
+        user.MustChangePassword = false;
+        var update = await userManager.UpdateAsync(user);
+        if (!update.Succeeded)
+        {
+            throw new InvalidOperationException($"Could not update the user: {string.Join(" ", update.Errors.Select(e => e.Description))}");
+        }
+    }
+
+    // Identity reports password-rule failures under "Password"; these forms call the field "NewPassword".
+    private static Dictionary<string, string[]> NewPasswordErrors(IEnumerable<IdentityError> errors) =>
+        IdentityErrorMapper.ToFieldErrors(errors)
+            .ToDictionary(pair => pair.Key == "Password" ? nameof(ChangePasswordRequest.NewPassword) : pair.Key, pair => pair.Value);
+
     private async Task<AuthResponse> CreateResponseAsync(ApplicationUser user, IReadOnlyList<string>? cartNotices = null)
     {
         var roles = (await userManager.GetRolesAsync(user)).ToList();
-        var token = jwtTokenService.GenerateToken(user, roles);
-        return new AuthResponse(token, user.Email!, user.DisplayName, roles, cartNotices is { Count: > 0 } ? cartNotices : null);
+        // Until a temporary password is replaced, the token has no roles: [Authorize(Roles = ...)] refuses it
+        // everywhere, and only [Authorize] endpoints (change-password, logout) accept it.
+        var token = jwtTokenService.GenerateToken(user, user.MustChangePassword ? [] : roles);
+        return new AuthResponse(token, user.Email!, user.DisplayName, roles, cartNotices is { Count: > 0 } ? cartNotices : null, user.MustChangePassword);
     }
 }

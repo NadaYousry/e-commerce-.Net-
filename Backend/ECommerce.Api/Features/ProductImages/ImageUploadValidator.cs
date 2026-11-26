@@ -26,12 +26,9 @@ public static class ImageUploadValidator
     [
         new(".jpg", ["image/jpeg"], header => header.Length >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF),
         new(".png", ["image/png"], header => header.Length >= 8 && header.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })),
-        new(".webp", ["image/webp"], header => header.Length >= 12
-            && header.AsSpan(0, 4).SequenceEqual("RIFF"u8)
-            && header.AsSpan(8, 4).SequenceEqual("WEBP"u8)),
     ];
 
-    public const string AllowedTypesText = "JPG, PNG or WebP";
+    public const string AllowedTypesText = "JPG or PNG";
 
     /// <summary>The content type matching a validated extension (from the file's signature, not the browser's claim).</summary>
     public static string ContentTypeFor(string extension) => Formats.Single(format => format.Extension == extension).ContentTypes[0];

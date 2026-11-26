@@ -186,6 +186,36 @@ public sealed class PaymentApiTests : IDisposable
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
     private readonly ApiFactory _factory = new();
 
+    // A request sent around the frontend (curl, Postman, edited JS) still meets the card number pattern.
+    [Fact]
+    public async Task CardNumberThatFailsThePattern_Returns400_AndCreatesNoOrder()
+    {
+        var productId = await _factory.WithDbAsync(async db =>
+        {
+            var product = TestData.Product("Teapot", price: 200m, stock: 4);
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
+            return product.Id;
+        });
+        await _factory.CreateUserAsync("jon@example.com", AppRoles.Customer);
+        var customer = await _factory.SignInAsync("jon@example.com");
+        await customer.PostAsJsonAsync("/api/cart/items", new { productId, quantity = 1 });
+
+        var response = await customer.PostAsJsonAsync("/api/checkout", new
+        {
+            address = new { fullName = "Jon J", phoneNumber = "+201000000004", countryCode = "EG", city = "Cairo", streetAddress = "5 Nile St" },
+            paymentMethod = "MockCard",
+            // Stripping the dots would leave a valid test card; the pattern refuses it as sent.
+            card = new { number = "4242.4242.4242.4242", expiryMonth = 12, expiryYear = DateTime.UtcNow.Year + 1, cvc = "123", holderName = "Jon J" },
+            checkoutId = Guid.NewGuid(),
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(problem.GetProperty("errors").TryGetProperty("Card.Number", out _));
+        Assert.Equal(0, await _factory.WithDbAsync(db => db.Orders.CountAsync()));
+    }
+
     [Fact]
     public async Task StatusSentByTheBrowser_IsIgnored_AndRetryingTheSameCheckoutIdReturnsTheSameOrder()
     {

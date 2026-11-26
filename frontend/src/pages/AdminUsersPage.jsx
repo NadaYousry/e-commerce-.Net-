@@ -7,16 +7,12 @@ import { Alert, EmptyState, ErrorState, Skeleton } from '../components/ui/Feedba
 import Icon from '../components/ui/Icon'
 import Modal from '../components/ui/Modal'
 import { useToast } from '../components/ui/Toast'
+import { ROLE_ACCESS, STAFF_ROLES, withArticle } from '../roles'
 import { Link, useRouter } from '../router'
 import { useStore } from '../store'
 import { useApiQuery } from '../useApiQuery'
 import { useForm } from '../useForm'
 import { validateUserDetails } from '../validation'
-
-const ROLE_HELP = {
-  Admin: 'full access to the admin dashboard and no access to the storefront',
-  Customer: 'access to the storefront only. They can shop and see their own orders',
-}
 
 function EditUserForm({ user, onSaved, onCancel }) {
   const { token } = useStore()
@@ -36,7 +32,8 @@ function EditUserForm({ user, onSaved, onCancel }) {
 
     setSaving(true)
     try {
-      onSaved(await apiRequest(`/api/admin/users/${user.id}`, { method: 'PUT', token, body: values }))
+      // Only the name can change: the email is fixed once the account exists.
+      onSaved(await apiRequest(`/api/admin/users/${user.id}`, { method: 'PUT', token, body: { displayName: values.displayName } }))
     } catch (error) {
       setStatus(applyServerError(error))
       setSaving(false)
@@ -49,7 +46,7 @@ function EditUserForm({ user, onSaved, onCancel }) {
     <form onSubmit={handleSubmit} noValidate>
       <div className="dialog-body form-grid">
         <FormField label="Name" required maxLength={60} autoFocus {...fieldProps('displayName')} />
-        <FormField label="Email" type="email" required hint="Changing the email signs the user out. They’ll sign in with the new email." {...fieldProps('email')} />
+        <FormField label="Email" type="email" required disabled readOnly hint="The email can’t be changed." {...fieldProps('email')} />
         {status && <Alert tone="error">{status}</Alert>}
       </div>
       <div className="dialog-actions">
@@ -79,6 +76,8 @@ function AdminUsers() {
   }, [search])
 
   const roles = useApiQuery('/api/admin/roles', { token }).data ?? []
+  // Staff can be switched between Admin and Editor. Customers keep their role: they're never turned into staff.
+  const assignableRoles = roles.filter((role) => role.isAssignable)
   const usersQuery = useApiQuery(`/api/admin/users${toQueryString({ search: debouncedSearch, role: roleFilter })}`, { token })
   const users = usersQuery.data
   const setUsers = usersQuery.setData
@@ -89,8 +88,8 @@ function AdminUsers() {
   async function handleRoleChange(user, role) {
     let updated
     const changed = await confirm({
-      title: `Make ${user.displayName} ${role === 'Admin' ? 'an admin' : `a ${role.toLowerCase()}`}?`,
-      message: `${role} accounts have ${ROLE_HELP[role] ?? 'the permissions of this role'}. ${user.displayName} will be signed out and must sign in again.`,
+      title: `Make ${user.displayName} ${withArticle(role)}?`,
+      message: `${role} accounts have ${ROLE_ACCESS[role] ?? 'the permissions of this role'}. ${user.displayName} will be signed out and must sign in again.`,
       confirmLabel: `Change to ${role}`,
       busyLabel: 'Saving…',
       tone: role === 'Admin' ? undefined : 'danger',
@@ -101,7 +100,25 @@ function AdminUsers() {
     })
     if (changed) {
       replaceUser(updated)
-      toast.success(`${updated.displayName} is now ${updated.role === 'Admin' ? 'an admin' : `a ${updated.role.toLowerCase()}`}.`)
+      toast.success(`${updated.displayName} is now ${withArticle(updated.role)}.`)
+    }
+  }
+
+  async function handleResendInvitation(user) {
+    let updated
+    const sent = await confirm({
+      title: `Resend ${user.displayName}’s invitation?`,
+      message: `${user.displayName} gets a new email with a link to set their password. Links from earlier invitation emails stop working.`,
+      confirmLabel: 'Resend invitation',
+      busyLabel: 'Sending…',
+      icon: 'refresh',
+      action: async () => {
+        updated = await apiRequest(`/api/admin/users/${user.id}/invitation`, { method: 'POST', token })
+      },
+    })
+    if (sent) {
+      replaceUser(updated)
+      toast.success(`A new invitation is on its way to ${updated.email}.`)
     }
   }
 
@@ -134,9 +151,9 @@ function AdminUsers() {
       <div className="page-header">
         <div>
           <h1>Users</h1>
-          <p className="muted">Create accounts, assign roles and control who can sign in.</p>
+          <p className="muted">Add admins and editors, assign staff roles and control who can sign in. Customers sign up on the store.</p>
         </div>
-        <Link to="/admin/users/new" className="btn"><Icon name="plus" size={16} /> Add user</Link>
+        <Link to="/admin/users/new" className="btn"><Icon name="plus" size={16} /> Add staff user</Link>
       </div>
 
       {usersQuery.error ? (
@@ -197,23 +214,32 @@ function AdminUsers() {
                           </div>
                         </td>
                         <td>
-                          <label>
-                            <span className="sr-only">Role for {user.displayName}</span>
-                            <select
-                              className="input"
-                              style={{ minHeight: 36, padding: '6px 10px', width: 'auto' }}
-                              value={user.role}
-                              disabled={self}
-                              title={self ? 'You can’t change your own role.' : undefined}
-                              onChange={(event) => handleRoleChange(user, event.target.value)}
-                            >
-                              {!roles.some((role) => role.name === user.role) && <option value={user.role}>{user.role}</option>}
-                              {roles.map((role) => <option key={role.id} value={role.name}>{role.name}</option>)}
-                            </select>
-                          </label>
+                          {STAFF_ROLES.includes(user.role) ? (
+                            <label>
+                              <span className="sr-only">Role for {user.displayName}</span>
+                              <select
+                                className="input"
+                                style={{ minHeight: 36, padding: '6px 10px', width: 'auto' }}
+                                value={user.role}
+                                disabled={self}
+                                title={self ? 'You can’t change your own role.' : undefined}
+                                onChange={(event) => handleRoleChange(user, event.target.value)}
+                              >
+                                {!assignableRoles.some((role) => role.name === user.role) && <option value={user.role}>{user.role}</option>}
+                                {assignableRoles.map((role) => <option key={role.id} value={role.name}>{role.name}</option>)}
+                              </select>
+                            </label>
+                          ) : (
+                            <span className="badge" title="Customer accounts can’t be turned into staff accounts.">{user.role}</span>
+                          )}
                         </td>
                         <td>
                           <span className={user.isActive ? 'badge badge-success' : 'badge badge-danger'}>{user.isActive ? 'Active' : 'Deactivated'}</span>
+                          {user.invitationPending && (
+                            <span className="badge badge-warning" style={{ marginLeft: 6 }} title="They haven’t set their own password yet.">
+                              <Icon name="clock" size={12} /> Invitation pending
+                            </span>
+                          )}
                         </td>
                         <td className="muted">{formatDate(user.createdAtUtc)}</td>
                         <td className="num">{user.orderCount}</td>
@@ -222,6 +248,11 @@ function AdminUsers() {
                             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(user)}>
                               <Icon name="edit" size={15} /> Edit
                             </button>
+                            {user.invitationPending && user.isActive && (
+                              <button type="button" className="btn btn-ghost btn-sm" onClick={() => handleResendInvitation(user)}>
+                                <Icon name="refresh" size={15} /> Resend invite
+                              </button>
+                            )}
                             <button
                               type="button"
                               className={user.isActive ? 'btn btn-danger-ghost btn-sm' : 'btn btn-ghost btn-sm'}

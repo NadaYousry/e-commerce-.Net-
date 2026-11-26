@@ -1,5 +1,10 @@
 # Backend Foundation Specification
 
+> **Status:** Implemented. Revised 2026-11-26: three choices below changed after this slice.
+> - **Swagger UI:** the built-in OpenAPI document is still used, and `Swashbuckle.AspNetCore.SwaggerUI` was added only to show it at `/swagger` (Development only).
+> - **Seeded user:** a known-password admin is now seeded, **in Development only** (`DevelopmentAdminSeeder`, credentials in `appsettings.Development.json`). Production seeds roles only.
+> - **Folder layout:** the backend is now organised by feature (`Features/*`, `Domain`, `Infrastructure`, `Common`, `Extensions`) instead of `Controllers/Data/Entities`. Authentication and JWT, out of scope here, are spec 004.
+
 ## Goal
 Create the smallest runnable ASP.NET Core API foundation that can persist the approved e-commerce data model in SQLite. This step establishes project configuration and database lifecycle; product endpoints and authentication flows are separate follow-on features.
 

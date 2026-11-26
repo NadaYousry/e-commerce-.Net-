@@ -7,7 +7,7 @@ namespace ECommerce.Api.Features.Orders;
 
 [ApiController]
 [Route("api/admin/orders")]
-[Authorize(Roles = AppRoles.Admin)]
+[Authorize(Roles = AppRoles.OrderManagers)]
 public sealed class AdminOrdersController(IOrderService orderService) : ControllerBase
 {
     [HttpGet]

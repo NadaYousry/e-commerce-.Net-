@@ -88,15 +88,58 @@ public sealed class AuthorizationTests : IDisposable
     public async Task RoleChange_TakesEffectOnNextSignIn_AndOldTokenIsRejected()
     {
         await _factory.CreateUserAsync("admin@example.com", AppRoles.Admin);
-        var customer = await _factory.CreateUserAsync("customer@example.com", AppRoles.Customer);
+        var editor = await _factory.CreateUserAsync("editor@example.com", AppRoles.Editor);
         var admin = await _factory.SignInAsync("admin@example.com");
-        var oldClient = await _factory.SignInAsync("customer@example.com");
+        var oldClient = await _factory.SignInAsync("editor@example.com");
+        Assert.Equal(HttpStatusCode.Forbidden, (await oldClient.GetAsync("/api/admin/users")).StatusCode);
 
-        (await admin.PutAsJsonAsync($"/api/admin/users/{customer.Id}/role", new { role = "Admin" })).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync($"/api/admin/users/{editor.Id}/role", new { role = "Admin" })).EnsureSuccessStatusCode();
 
-        Assert.Equal(HttpStatusCode.Unauthorized, (await oldClient.GetAsync("/api/orders")).StatusCode);
-        var newClient = await _factory.SignInAsync("customer@example.com");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await oldClient.GetAsync("/api/admin/products")).StatusCode);
+        var newClient = await _factory.SignInAsync("editor@example.com");
         Assert.Equal(HttpStatusCode.OK, (await newClient.GetAsync("/api/admin/users")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Editor_ManagesCatalogAndOrders_ButNotUsersOrRevenue()
+    {
+        await _factory.CreateUserAsync("editor@example.com", AppRoles.Editor);
+        var editor = await _factory.SignInAsync("editor@example.com");
+
+        var category = await editor.PostAsJsonAsync("/api/admin/categories", new { name = "Lamps" });
+        Assert.Equal(HttpStatusCode.Created, category.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await editor.GetAsync("/api/admin/products")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await editor.GetAsync("/api/admin/orders")).StatusCode);
+
+        // The editor's overview includes orders, but never revenue or customer counts.
+        var overview = await editor.GetAsync("/api/admin/stats/catalog");
+        Assert.Equal(HttpStatusCode.OK, overview.StatusCode);
+        var overviewJson = await overview.Content.ReadAsStringAsync();
+        Assert.Contains("\"orderCount\"", overviewJson);
+        Assert.Contains("\"ordersByStatus\"", overviewJson);
+        Assert.Contains("\"recentOrders\"", overviewJson);
+        Assert.DoesNotContain("\"revenue\"", overviewJson);
+        Assert.DoesNotContain("\"customerCount\"", overviewJson);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.GetAsync("/api/admin/stats")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.GetAsync("/api/admin/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.GetAsync("/api/admin/roles")).StatusCode);
+        // Staff don't shop.
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.GetAsync("/api/orders")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await editor.GetAsync("/api/cart")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_CanCreateStaff_ButNotCustomers()
+    {
+        await _factory.CreateUserAsync("admin@example.com", AppRoles.Admin);
+        var admin = await _factory.SignInAsync("admin@example.com");
+
+        var editor = await admin.PostAsJsonAsync("/api/admin/users", new { displayName = "Ed", email = "ed@example.com", password = "Password123!", role = "Editor" });
+        var customer = await admin.PostAsJsonAsync("/api/admin/users", new { displayName = "Cu", email = "cu@example.com", password = "Password123!", role = "Customer" });
+
+        Assert.Equal(HttpStatusCode.Created, editor.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, customer.StatusCode);
     }
 
     [Fact]
@@ -106,7 +149,7 @@ public sealed class AuthorizationTests : IDisposable
         await _factory.CreateUserAsync("second.admin@example.com", AppRoles.Admin);
         var client = await _factory.SignInAsync("admin@example.com");
 
-        var response = await client.PutAsJsonAsync($"/api/admin/users/{admin.Id}/role", new { role = "Customer" });
+        var response = await client.PutAsJsonAsync($"/api/admin/users/{admin.Id}/role", new { role = "Editor" });
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }

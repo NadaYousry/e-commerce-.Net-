@@ -1,6 +1,7 @@
 using ECommerce.Api.Domain;
 using ECommerce.Api.Infrastructure.Persistence;
 using ECommerce.Api.Infrastructure.Persistence.Seeding;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,9 +21,10 @@ public abstract class IdentityTestBase : SqliteTestBase
         services.AddDbContext<ECommerceDbContext>(options => options.UseSqlite(Connection));
         services.AddIdentityCore<ApplicationUser>(options => options.User.RequireUniqueEmail = true)
             .AddRoles<IdentityRole<Guid>>()
-            .AddEntityFrameworkStores<ECommerceDbContext>();
+            .AddEntityFrameworkStores<ECommerceDbContext>()
+            .AddDefaultTokenProviders();
+        services.AddDataProtection(); // signs the invitation (password-reset) tokens
         _services = services.BuildServiceProvider();
-
         Db.Database.EnsureCreated();
         RoleSeeder.SeedAsync(RoleManager).GetAwaiter().GetResult();
     }

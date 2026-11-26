@@ -1,7 +1,11 @@
-// Keep these rules in sync with Backend/ECommerce.Api/Services/ValidationRules.cs
+// Keep these rules in sync with Backend/ECommerce.Api/Common/ValidationRules.cs
 // and the DataAnnotations on the request models.
+import { STAFF_ROLES } from './roles'
+
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_PATTERN = /^\+?\d[\d\s-]{6,19}$/
+// 12–19 digits, optionally grouped by single spaces or dashes. Same as ValidationRules.CardNumberPattern. regex
+const CARD_NUMBER_PATTERN = /^(?:\d[ -]?){11,18}\d$/
 
 export const PASSWORD_RULES = [
   { label: 'At least 8 characters', test: (value) => value.length >= 8 },
@@ -82,22 +86,58 @@ export function validateRegister(values) {
   })
 }
 
-// Mirrors CreateUserRequest in Backend/ECommerce.Api/Services/UserManagementService.cs.
-// Roles come from GET /api/admin/roles and are re-checked against the database by the API.
+function checkConfirmation(confirmation, password) {
+  if (!confirmation) {
+    return 'Please confirm your password.'
+  }
+  return confirmation !== password ? 'Passwords do not match.' : undefined
+}
+
+// Mirrors AcceptInvitationRequest in Backend/ECommerce.Api/Features/Auth/AuthService.cs (the invitation link).
+export function validateSetPassword(values) {
+  return compact({
+    newPassword: checkNewPassword(values.newPassword),
+    confirmPassword: checkConfirmation(values.confirmPassword, values.newPassword),
+  })
+}
+
+// Mirrors ChangePasswordRequest (replacing a temporary password after signing in).
+export function validateChangePassword(values) {
+  let newPassword = checkNewPassword(values.newPassword)
+  if (!newPassword && values.newPassword === values.currentPassword) {
+    newPassword = 'Choose a password that’s different from your current one.'
+  }
+
+  return compact({
+    currentPassword: values.currentPassword ? undefined : 'Enter the temporary password you signed in with.',
+    newPassword,
+    confirmPassword: checkConfirmation(values.confirmPassword, values.newPassword),
+  })
+}
+
+// Mirrors CreateUserRequest in Backend/ECommerce.Api/Features/Admin/UserManagementService.cs.
+// Only staff roles (Admin, Editor): customers register themselves. The API re-checks against the database.
 export function validateNewUser(values) {
+  let role
+  if (!values.role) {
+    role = 'Choose a role.'
+  } else if (!STAFF_ROLES.includes(values.role)) {
+    role = 'Choose Admin or Editor. Customers create their own accounts by registering on the store.'
+  }
+
   return compact({
     displayName: checkText(values.displayName, 'Name', { min: 2, max: 60 }),
     email: checkEmail(values.email),
     password: checkNewPassword(values.password),
-    role: values.role ? undefined : 'Choose a role.',
+    role,
   })
 }
 
 // Mirrors UpdateUserRequest.
 export function validateUserDetails(values) {
   return compact({
+    // The email is shown read-only (it can't be changed), so only the name is checked.
     displayName: checkText(values.displayName, 'Name', { min: 2, max: 60 }),
-    email: checkEmail(values.email),
   })
 }
 
@@ -205,13 +245,13 @@ function passesLuhn(digits) {
   return sum % 10 === 0
 }
 
-// Mirrors CardDetailsRequest / CardValidator in Backend/ECommerce.Api/Services/PaymentGateway.cs.
+// Mirrors CardDetailsRequest / CardValidator in Backend/ECommerce.Api/Features/Checkout/CardDetails.cs.
 export function validateCard(values) {
-  const digits = values.cardNumber.replace(/\D/g, '')
+  const number = values.cardNumber
   let cardNumber
-  if (!digits) {
+  if (!number) {
     cardNumber = 'Card number is required.'
-  } else if (digits.length < 12 || digits.length > 19 || !passesLuhn(digits)) {
+  } else if (!CARD_NUMBER_PATTERN.test(number) || !passesLuhn(number.replace(/[ -]/g, ''))) {
     cardNumber = 'Enter a valid card number.'
   }
 

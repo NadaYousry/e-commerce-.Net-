@@ -1,5 +1,22 @@
 # Database Design Specification
 
+> **Status:** Implemented, then extended through nine more migrations. This is the original design record. **The current schema is in `data-model.md`** (updated 2026-11-26).
+
+## Status and Revisions
+
+| Original rule (below) | Now | Spec |
+|---|---|---|
+| One payment record per order (unique `OrderId`) | One row per payment attempt; filtered unique indexes allow one `Pending` and one `Succeeded` per order. `Orders.PaymentStatus` added | 009 |
+| Order status `Confirmed` / `Cancelled`; payment `Pending` / `Succeeded` / `Failed` | 7 order statuses with history; payment adds `Refunded` and `Cancelled` | 007, 009 |
+| Card decline → `Cancelled` + `Failed`, order kept | Decline → `Pending` + `Failed`, order kept and payable again | 009 |
+| Product has one `ImageUrl` | `ProductImages` table with one main image; old URLs copied over by the `ProductCatalog` migration | 005, 011 |
+| No shipping fee | `DeliveryCountries` table; fee, country and code copied onto the order | 010 |
+| No categories, offers, carts, uploads or emails | `Categories`, offers on `Products`, `Carts`/`CartItems`, `TemporaryUploads`, `EmailOutbox` | 005, 008, 011, 012 |
+| Users: display name only | Adds `IsActive`, `CreatedAtUtc`, `MustChangePassword`; roles Admin, Editor, Customer | 004, 006, 013 |
+| Seed products only, never a known-password user | Still true outside Development; in Development an admin (`admin@ecommerce.local`) is seeded from `appsettings.Development.json` | 004 |
+
+Unchanged: EGP only, decimal money, address and price snapshots on orders, separate order and payment status, restrictive deletes that protect order history, migrations instead of `EnsureCreated`.
+
 ## Goal
 Define the smallest persistent model that supports customers, catalog browsing, order history, stock control, and the POC payment outcomes. This spec is for review; no database or application code is created in this phase.
 

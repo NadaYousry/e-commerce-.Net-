@@ -5,6 +5,7 @@ import FormField from '../components/FormField'
 import { Alert } from '../components/ui/Feedback'
 import Icon from '../components/ui/Icon'
 import { useToast } from '../components/ui/Toast'
+import { ROLE_HINTS, STAFF_ROLES, withArticle } from '../roles'
 import { Link, useRouter } from '../router'
 import { useStore } from '../store'
 import { useApiQuery } from '../useApiQuery'
@@ -15,19 +16,15 @@ const emptyUser = {
   displayName: '',
   email: '',
   password: '',
-  role: 'Customer',
-}
-
-const ROLE_HINTS = {
-  Admin: 'Admins only see the dashboard: they manage products, categories, orders and users.',
-  Customer: 'Customers use the storefront: they shop, check out and track their own orders.',
+  role: 'Editor',
 }
 
 function UserForm() {
   const { token } = useStore()
   const { navigate } = useRouter()
   const toast = useToast()
-  const roles = useApiQuery('/api/admin/roles', { token }).data ?? []
+  // Only staff roles: customers create their own accounts on the store (the API rejects Customer here).
+  const roles = (useApiQuery('/api/admin/roles', { token }).data ?? []).filter((role) => role.isAssignable)
   const { values, errors, handleChange, handleBlur, validateAll, applyServerError } = useForm(emptyUser, validateNewUser)
   const [status, setStatus] = useState('')
   const [saving, setSaving] = useState(false)
@@ -44,7 +41,7 @@ function UserForm() {
 
     try {
       const created = await apiRequest('/api/admin/users', { method: 'POST', token, body: values })
-      toast.success(`${created.displayName} was added as ${created.role === 'Admin' ? 'an admin' : `a ${created.role.toLowerCase()}`}.`)
+      toast.success(`${created.displayName} was added as ${withArticle(created.role)}. An invitation email is on its way to ${created.email}.`)
       navigate('/admin/users')
     } catch (error) {
       setStatus(applyServerError(error))
@@ -63,7 +60,7 @@ function UserForm() {
         type="password"
         required
         autoComplete="new-password"
-        hint="Share it with the user securely."
+        hint="We email them a link to set their own password. If they sign in with this one instead, they must change it first."
         {...fieldProps('password')}
       />
 
@@ -79,7 +76,7 @@ function UserForm() {
       </ul>
 
       <FormField label="Role" as="select" required hint={ROLE_HINTS[values.role]} {...fieldProps('role')}>
-        {roles.length === 0 && <option value="Customer">Customer</option>}
+        {roles.length === 0 && STAFF_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
         {roles.map((role) => <option key={role.id} value={role.name}>{role.name}</option>)}
       </FormField>
 
@@ -103,8 +100,8 @@ function AdminUserFormPage() {
         <Link to="/admin/users" className="back-link"><Icon name="arrowLeft" size={16} /> Users</Link>
         <div className="page-header">
           <div>
-            <h1>New user</h1>
-            <p className="muted">Only admins can create accounts with a specific role.</p>
+            <h1>New staff user</h1>
+            <p className="muted">Create an admin or editor account and email them an invitation. Customers don’t need one here: they sign up on the store.</p>
           </div>
         </div>
         <UserForm />

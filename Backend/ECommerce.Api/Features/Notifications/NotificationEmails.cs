@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using ECommerce.Api.Domain;
+using ECommerce.Api.Features.Auth;
 using ECommerce.Api.Infrastructure.Email;
 using ECommerce.Api.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,16 @@ public interface INotificationEmails
     Task QueueOrderConfirmationAsync(int orderId);
 
     Task QueueOrderCancellationAsync(int orderId);
+
+    /// <summary>When staff (an admin or an editor) move an order to OutForDelivery.</summary>
+    Task QueueOrderOutForDeliveryAsync(int orderId);
+
+    /// <summary>
+    /// A new (or re-sent) staff invitation with a one-time "set your password" link.
+    /// <paramref name="passwordToken"/> is an Identity password-reset token: it expires (StaffInvitation.LinkLifetime)
+    /// and stops working once the user's SecurityStamp changes, e.g. when the password is set.
+    /// </summary>
+    Task QueueStaffInvitationAsync(Guid userId, string role, string passwordToken, Guid invitedByUserId);
 }
 
 public sealed class NotificationEmails(
@@ -41,6 +52,34 @@ public sealed class NotificationEmails(
         return (user.Email!, user.DisplayName, email);
     });
 
+    // Every send is its own event (an admin may resend), so the key includes the time it was queued.
+    public Task QueueStaffInvitationAsync(Guid userId, string role, string passwordToken, Guid invitedByUserId) =>
+        QueueAsync("StaffInvitation", $"staff-invitation:{userId}:{timeProvider.GetUtcNow().UtcTicks}", async () =>
+        {
+            var user = await dbContext.Users.AsNoTracking().SingleAsync(candidate => candidate.Id == userId);
+            var invitedBy = await dbContext.Users.AsNoTracking()
+                .Where(candidate => candidate.Id == invitedByUserId)
+                .Select(candidate => candidate.DisplayName)
+                .SingleOrDefaultAsync();
+            var storefront = options.Value.StorefrontUrl.TrimEnd('/');
+            var setPasswordUrl = $"{storefront}/set-password?user={userId}&token={Uri.EscapeDataString(passwordToken)}";
+            var roleDescription = role == AppRoles.Admin
+                ? "Admins manage everything in the dashboard: products, categories, orders and users."
+                : "Editors manage the catalog and orders in the dashboard: products, product images, categories and order statuses.";
+
+            var email = renderer.Render("StaffInvitationEmail", $"You're invited to {options.Value.StoreName}", new EmailTemplateModel()
+                .Set("DisplayName", user.DisplayName)
+                .Set("InvitedBy", invitedBy ?? "An admin")
+                .Set("RoleWithArticle", $"an {role.ToLowerInvariant()}")
+                .Set("RoleDescription", roleDescription)
+                .Set("SetPasswordUrl", setPasswordUrl)
+                .Set("SignInUrl", $"{storefront}/login")
+                .Set("LinkLifetime", $"{StaffInvitation.LinkLifetime.TotalDays:0} days")
+                .Set("Email", user.Email),
+                preheader: $"Set your password to start working on {options.Value.StoreName}.");
+            return (user.Email!, user.DisplayName, email);
+        });
+
     public Task QueueOrderConfirmationAsync(int orderId) => QueueAsync("OrderConfirmation", $"order-confirmation:{orderId}", async () =>
     {
         var order = await LoadOrderAsync(orderId);
@@ -58,17 +97,7 @@ public sealed class NotificationEmails(
         var discountRow = order.DiscountTotal > 0
             ? $"<tr><td style=\"padding:4px 0;color:#1f7a4d;\">Discounts</td><td align=\"right\" style=\"padding:4px 0;color:#1f7a4d;\">−{Encode(Money(order.DiscountTotal, order.CurrencyCode))}</td></tr>"
             : string.Empty;
-        var addressLines = string.Join("<br>", new[]
-        {
-            order.StreetAddress,
-            order.BuildingApartmentDetails,
-            $"{order.City}, {order.Country}",
-            order.PhoneNumber,
-        }.Where(line => !string.IsNullOrWhiteSpace(line)).Select(Encode));
-
-        var (paymentStatus, paymentDetails) = order.PaymentMethod == PaymentMethod.CashOnDelivery
-            ? ("Pay on delivery", $"Please have {Money(order.Total, order.CurrencyCode)} ready for the courier.")
-            : ("Payment successful", $"Paid by card ending in {order.Payments.Where(p => p.PaymentStatus == PaymentStatus.Succeeded).Select(p => p.CardLast4).FirstOrDefault()}.");
+        var (paymentStatus, paymentDetails) = PaymentSummary(order);
 
         var email = renderer.Render("OrderConfirmationEmail", $"Order #{order.Id} confirmed", new EmailTemplateModel()
             .Set("CustomerName", order.FullName)
@@ -83,9 +112,36 @@ public sealed class NotificationEmails(
             .Set("PaymentStatus", paymentStatus)
             .Set("PaymentDetails", paymentDetails)
             .Set("FullName", order.FullName)
-            .SetHtml("AddressLines", addressLines)
+            .SetHtml("AddressLines", AddressLines(order))
             .Set("OrderUrl", OrderUrl(order.Id)),
             preheader: $"We've received order #{order.Id}. Total {Money(order.Total, order.CurrencyCode)}.");
+        return (order.User.Email!, order.User.DisplayName, email);
+    });
+
+    // An order reaches OutForDelivery once (Shipped -> OutForDelivery, never back), so the order id is a unique key.
+    public Task QueueOrderOutForDeliveryAsync(int orderId) => QueueAsync("OrderOutForDelivery", $"order-out-for-delivery:{orderId}", async () =>
+    {
+        var order = await LoadOrderAsync(orderId);
+        if (order.OrderStatus != OrderStatus.OutForDelivery)
+        {
+            throw new InvalidOperationException($"Order {orderId} is {order.OrderStatus}, not OutForDelivery.");
+        }
+
+        var sentOutAt = order.StatusHistory.Where(h => h.Status == OrderStatus.OutForDelivery).Select(h => h.ChangedAtUtc).DefaultIfEmpty(timeProvider.GetUtcNow()).Max();
+        var (paymentStatus, paymentDetails) = PaymentSummary(order);
+        var items = order.Items.Sum(item => item.Quantity);
+
+        var email = renderer.Render("OrderOutForDeliveryEmail", $"Order #{order.Id} is out for delivery", new EmailTemplateModel()
+            .Set("CustomerName", order.FullName)
+            .Set("OrderNumber", order.Id.ToString(Culture))
+            .Set("OutForDeliveryDate", Date(sentOutAt))
+            .Set("ItemSummary", $"{items} {(items == 1 ? "item" : "items")}, {Money(order.Total, order.CurrencyCode)}")
+            .Set("PaymentStatus", paymentStatus)
+            .Set("PaymentDetails", paymentDetails)
+            .Set("FullName", order.FullName)
+            .SetHtml("AddressLines", AddressLines(order))
+            .Set("OrderUrl", OrderUrl(order.Id)),
+            preheader: $"Order #{order.Id} is with the courier and arriving soon.");
         return (order.User.Email!, order.User.DisplayName, email);
     });
 
@@ -171,6 +227,20 @@ public sealed class NotificationEmails(
             .Include(order => order.Payments)
             .Include(order => order.StatusHistory)
             .SingleAsync(order => order.Id == orderId);
+
+    private static (string Status, string Details) PaymentSummary(Order order) =>
+        order.PaymentMethod == PaymentMethod.CashOnDelivery
+            ? ("Pay on delivery", $"Please have {Money(order.Total, order.CurrencyCode)} ready for the courier.")
+            : ("Payment successful", $"Paid by card ending in {order.Payments.Where(p => p.PaymentStatus == PaymentStatus.Succeeded).Select(p => p.CardLast4).FirstOrDefault()}.");
+
+    // Values are encoded here because the lines are joined with <br> and inserted as HTML.
+    private static string AddressLines(Order order) => string.Join("<br>", new[]
+    {
+        order.StreetAddress,
+        order.BuildingApartmentDetails,
+        $"{order.City}, {order.Country}",
+        order.PhoneNumber,
+    }.Where(line => !string.IsNullOrWhiteSpace(line)).Select(Encode));
 
     private string OrderUrl(int orderId) => $"{options.Value.StorefrontUrl.TrimEnd('/')}/orders/{orderId}";
 

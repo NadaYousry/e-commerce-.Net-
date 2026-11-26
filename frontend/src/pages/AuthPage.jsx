@@ -17,11 +17,11 @@ const initialForm = {
   confirmPassword: '',
 }
 
-// Only same-site relative paths, and never an admin page for a customer.
-function safeRedirect(search, isAdmin) {
+// Only same-site relative paths, and never a dashboard page for a customer.
+function safeRedirect(search, isStaff) {
   const redirect = new URLSearchParams(search).get('redirect')
   const valid = redirect && redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.startsWith('/login') && !redirect.startsWith('/register')
-  if (isAdmin) {
+  if (isStaff) {
     return valid && redirect.startsWith('/admin') ? redirect : '/admin'
   }
   return valid && !redirect.startsWith('/admin') ? redirect : '/'
@@ -60,7 +60,7 @@ function AuthPage({ mode }) {
       signIn(data)
       // The server merged this browser's guest cart into the account and reports any adjustments.
       data.cartNotices?.forEach((notice) => toast.info(notice))
-      navigate(safeRedirect(search, data.roles?.includes('Admin')), { replace: true })
+      navigate(safeRedirect(search, data.roles?.some((role) => role === 'Admin' || role === 'Editor')), { replace: true })
     } catch (error) {
       setStatus(applyServerError(error))
       setLoading(false)

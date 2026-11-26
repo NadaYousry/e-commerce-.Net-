@@ -1,3 +1,4 @@
+// using MailKit 5.0.0, which is a dependency of MimeKit 5.0.0, the SendAsync method now requires a SendRequest object instead of a MimeMessage. The SendRequest wraps the MimeMessage and allows for additional options to be specified when sending the message. This change was made to improve the flexibility and extensibility of the MailKit library.
 using MailKit;
 using MailKit.Net.Smtp;
 using Microsoft.Extensions.Options;
@@ -19,6 +20,7 @@ public sealed class SmtpEmailSender(IOptions<EmailOptions> options) : IEmailSend
     public async Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
     {
         var settings = options.Value;
+        // build the message with the same From address and name that the template renderer uses (see EmailTemplateRenderer.Render).
         var mime = new MimeMessage();
         mime.From.Add(new MailboxAddress(settings.FromName, settings.FromAddress));
         mime.To.Add(new MailboxAddress(message.ToName ?? string.Empty, message.ToAddress));

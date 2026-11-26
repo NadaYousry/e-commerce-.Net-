@@ -1,0 +1,27 @@
+<h1 style="margin:0 0 8px;font-size:24px;color:#0f1f3d;">Your order is out for delivery</h1>
+<p style="margin:0 0 20px;color:#5b6b82;">Order <strong style="color:#1b2a41;">#{{OrderNumber}}</strong> &middot; on its way since {{OutForDeliveryDate}}</p>
+
+<p style="margin:0 0 20px;">Hi {{CustomerName}}, good news: order #{{OrderNumber}} ({{ItemSummary}}) is with the courier and will arrive soon. Please keep your phone nearby in case they need to reach you.</p>
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f7f9fc;border-radius:10px;margin:0 0 24px;">
+  <tr>
+    <td style="padding:16px 18px;vertical-align:top;width:50%;">
+      <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#5b6b82;margin-bottom:6px;">Payment</div>
+      <div style="font-weight:600;">{{PaymentStatus}}</div>
+      <div style="color:#5b6b82;font-size:14px;">{{PaymentDetails}}</div>
+    </td>
+    <td style="padding:16px 18px;vertical-align:top;width:50%;">
+      <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.5px;color:#5b6b82;margin-bottom:6px;">Delivering to</div>
+      <div style="font-weight:600;">{{FullName}}</div>
+      <div style="color:#5b6b82;font-size:14px;">{{{AddressLines}}}</div>
+    </td>
+  </tr>
+</table>
+
+<table role="presentation" cellpadding="0" cellspacing="0">
+  <tr>
+    <td style="background:#2f55d4;border-radius:8px;">
+      <a href="{{OrderUrl}}" style="display:inline-block;padding:12px 24px;color:#ffffff;text-decoration:none;font-weight:600;">Track your order</a>
+    </td>
+  </tr>
+</table>

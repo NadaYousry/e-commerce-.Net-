@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using ECommerce.Api.Common;
 
 namespace ECommerce.Api.Features.Checkout;
@@ -13,6 +14,7 @@ public sealed record CardDetailsRequest
     [JsonConverter(typeof(RawStringConverter))]
     [Required(ErrorMessage = "Card number is required.")]
     [StringLength(23, ErrorMessage = "Card number is too long.")]
+    [RegularExpression(ValidationRules.CardNumberPattern, ErrorMessage = "Enter a valid card number.")]
     public string Number { get; init; } = string.Empty;
 
     [Range(1, 12, ErrorMessage = "Expiry month must be between 1 and 12.")]
@@ -31,15 +33,20 @@ public sealed record CardDetailsRequest
     public string HolderName { get; init; } = string.Empty;
 }
 
-public static class CardValidator
+public static partial class CardValidator
 {
+    // The same pattern as the [RegularExpression] on CardDetailsRequest.Number and CARD_NUMBER_PATTERN in the
+    // frontend. Checked here too because services can be called without going through HTTP model validation.
+    [GeneratedRegex(ValidationRules.CardNumberPattern)]
+    private static partial Regex CardNumber();
+
     /// <summary>Returns the digits-only card number, or throws a validation error naming the bad field.</summary>
     public static string Validate(CardDetailsRequest card, DateTimeOffset now)
     {
         var digits = new string(card.Number.Where(char.IsDigit).ToArray());
         var errors = new Dictionary<string, string[]>();
 
-        if (card.Number.Any(c => !char.IsDigit(c) && c != ' ' && c != '-') || digits.Length is < 12 or > 19 || !PassesLuhn(digits))
+        if (!CardNumber().IsMatch(card.Number) || !PassesLuhn(digits))
         {
             errors["Card.Number"] = ["Enter a valid card number."];
         }

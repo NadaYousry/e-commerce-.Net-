@@ -182,6 +182,17 @@ function ProductForm({ product, categories }) {
             Visible in the store
           </label>
 
+          <hr className="divider" />
+          <div className="stack-sm">
+            <h3>Images</h3>
+            <p className="muted">The main image is shown on product cards. Shoppers can browse all images on the product page.</p>
+          </div>
+          {isEdit ? (
+            <ProductImageManager productId={product.id} images={images} onChange={setImages} />
+          ) : (
+            <PendingImageUploader items={pendingImages} onChange={setPendingImages} primaryKey={primaryKey} onPrimaryChange={setPrimaryKey} />
+          )}
+
           {status && <Alert tone="error">{status}</Alert>}
 
           <div className="form-actions">
@@ -192,18 +203,6 @@ function ProductForm({ product, categories }) {
             </button>
           </div>
         </form>
-
-        <section className="card stack">
-          <div className="stack-sm">
-            <h3>Images</h3>
-            <p className="muted">The main image is shown on product cards. Shoppers can browse all images on the product page.</p>
-          </div>
-          {isEdit ? (
-            <ProductImageManager productId={product.id} images={images} onChange={setImages} />
-          ) : (
-            <PendingImageUploader items={pendingImages} onChange={setPendingImages} primaryKey={primaryKey} onPrimaryChange={setPrimaryKey} />
-          )}
-        </section>
       </div>
 
       <aside className="sticky-aside preview-card">

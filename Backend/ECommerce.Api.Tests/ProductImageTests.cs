@@ -46,6 +46,7 @@ public sealed class ProductImageTests : SqliteTestBase
     [Theory]
     [InlineData("script.exe", "application/octet-stream")]
     [InlineData("image.gif", "image/gif")]
+    [InlineData("image.webp", "image/webp")]
     [InlineData("photo.jpg", "image/png")]
     public async Task Validator_RejectsDisallowedTypes(string fileName, string contentType)
     {

@@ -71,12 +71,16 @@ public static class ServiceCollectionExtensions
                 options.Password.RequireLowercase = true;
                 options.Password.RequireDigit = true;
                 options.Password.RequireNonAlphanumeric = true;
-                // Brute-force protection used by AuthService.LoginAsync.
+                // Brute-force protection used by AuthService.LoginAsync. password attempts are tracked in the AspNetUsers.LockoutEnd column, which is automatically updated by UserManager.AccessFailedAsync.
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
             })
             .AddRoles<IdentityRole<Guid>>()
-            .AddEntityFrameworkStores<ECommerceDbContext>();
+            .AddEntityFrameworkStores<ECommerceDbContext>()
+            // Signed, expiring tokens for the staff invitation link (Identity's password-reset tokens). A token
+            // embeds the user's SecurityStamp, so it stops working once the password is set, or after a resend.
+            .AddDefaultTokenProviders();
+        services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = StaffInvitation.LinkLifetime);
 
         var jwtSection = configuration.GetSection("JwtSettings");
         services.Configure<JwtSettings>(jwtSection);
@@ -114,7 +118,7 @@ public static class ServiceCollectionExtensions
                         var userId = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
                         var tokenStamp = context.Principal?.FindFirstValue(AppClaimTypes.SecurityStamp);
                         var user = userId is null ? null : await userManager.FindByIdAsync(userId);
-
+                        // validate the user securitystamp is still active and the token's SecurityStamp matches the current one in the database.
                         if (user is null || !user.IsActive || string.IsNullOrEmpty(tokenStamp) || tokenStamp != user.SecurityStamp)
                         {
                             context.Fail("This session is no longer valid. Please sign in again.");
@@ -180,13 +184,16 @@ public static class ServiceCollectionExtensions
         services.Configure<EmailOptions>(configuration.GetSection("Email"));
         services.AddSingleton<EmailTemplateRenderer>();
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        // job that runs every interval and sends all queued emails in the outbox table. The outbox is a table in the same database as the business data, so sending an email is part of the same transaction as the business change (e.g. order placed, password reset).
         services.AddScoped<EmailOutboxProcessor>();
         services.AddHostedService<EmailOutboxWorker>();
 
         // Periodic housekeeping. Each task is a small class; the worker runs them all every interval.
         services.Configure<MaintenanceOptions>(configuration.GetSection("Maintenance"));
         services.AddHostedService<MaintenanceWorker>();
+        // job that runs every interval and cleans up expired guest carts (the cookie is gone, but the cart is still in the database).
         services.AddScoped<IMaintenanceTask, GuestCartCleanupTask>();
+        // job that runs every interval and cleans up expired temporary uploads (the file is gone, but the database record is still there).
         services.AddScoped<IMaintenanceTask, TemporaryUploadCleanupTask>();
         return services;
     }

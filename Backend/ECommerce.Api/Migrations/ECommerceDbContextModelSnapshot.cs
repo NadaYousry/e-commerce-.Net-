@@ -17,6 +17,86 @@ namespace ECommerce.Api.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
 
+            modelBuilder.Entity("ECommerce.Api.Domain.ApplicationUser", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("AccessFailedCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ConcurrencyStamp")
+                        .IsConcurrencyToken()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("EmailConfirmed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("LockoutEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("LockoutEnd")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("NormalizedEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedUserName")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PasswordHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PhoneNumber")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("PhoneNumberConfirmed")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SecurityStamp")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("TwoFactorEnabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserName")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedEmail")
+                        .IsUnique()
+                        .HasDatabaseName("EmailIndex");
+
+                    b.HasIndex("NormalizedUserName")
+                        .IsUnique()
+                        .HasDatabaseName("UserNameIndex");
+
+                    b.ToTable("AspNetUsers", (string)null);
+                });
+
             modelBuilder.Entity("ECommerce.Api.Domain.Cart", b =>
                 {
                     b.Property<int>("Id")
@@ -48,7 +128,7 @@ namespace ECommerce.Api.Migrations
                         .IsUnique()
                         .HasFilter("\"UserId\" IS NOT NULL");
 
-                    b.ToTable("Carts", null, t =>
+                    b.ToTable("Carts", t =>
                         {
                             t.HasCheckConstraint("CK_Carts_ExactlyOneOwner", "(\"UserId\" IS NULL) <> (\"GuestTokenHash\" IS NULL)");
                         });
@@ -79,7 +159,38 @@ namespace ECommerce.Api.Migrations
                     b.HasIndex("CartId", "ProductId")
                         .IsUnique();
 
-                    b.ToTable("CartItems", (string)null);
+                    b.ToTable("CartItems");
+                });
+
+            modelBuilder.Entity("ECommerce.Api.Domain.Category", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Categories");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Name = "General"
+                        });
                 });
 
             modelBuilder.Entity("ECommerce.Api.Domain.DeliveryCountry", b =>
@@ -113,7 +224,7 @@ namespace ECommerce.Api.Migrations
 
                     b.HasKey("CountryCode");
 
-                    b.ToTable("DeliveryCountries", (string)null);
+                    b.ToTable("DeliveryCountries");
 
                     b.HasData(
                         new
@@ -244,157 +355,7 @@ namespace ECommerce.Api.Migrations
                     b.ToTable("EmailOutbox", (string)null);
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Domain.TemporaryUpload", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("ContentType")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("TEXT");
-
-                    b.Property<long>("ExpiresAtUtc")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("OriginalFileName")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("TEXT");
-
-                    b.Property<long>("SizeBytes")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("StorageKey")
-                        .IsRequired()
-                        .HasMaxLength(260)
-                        .HasColumnType("TEXT");
-
-                    b.Property<Guid>("UploadedByUserId")
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ExpiresAtUtc");
-
-                    b.HasIndex("UploadedByUserId");
-
-                    b.ToTable("TemporaryUploads", (string)null);
-                });
-
-            modelBuilder.Entity("ECommerce.Api.Entities.ApplicationUser", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("AccessFailedCount")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("ConcurrencyStamp")
-                        .IsConcurrencyToken()
-                        .HasColumnType("TEXT");
-
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("DisplayName")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Email")
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("EmailConfirmed")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("LockoutEnabled")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTimeOffset?>("LockoutEnd")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("NormalizedEmail")
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("NormalizedUserName")
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("PasswordHash")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("PhoneNumber")
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("PhoneNumberConfirmed")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("SecurityStamp")
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("TwoFactorEnabled")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("UserName")
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("NormalizedEmail")
-                        .IsUnique()
-                        .HasDatabaseName("EmailIndex");
-
-                    b.HasIndex("NormalizedUserName")
-                        .IsUnique()
-                        .HasDatabaseName("UserNameIndex");
-
-                    b.ToTable("AspNetUsers", (string)null);
-                });
-
-            modelBuilder.Entity("ECommerce.Api.Entities.Category", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Description")
-                        .HasMaxLength(500)
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT")
-                        .UseCollation("NOCASE");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Name")
-                        .IsUnique();
-
-                    b.ToTable("Categories", (string)null);
-
-                    b.HasData(
-                        new
-                        {
-                            Id = 1,
-                            Name = "General"
-                        });
-                });
-
-            modelBuilder.Entity("ECommerce.Api.Entities.Order", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.Order", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -492,10 +453,10 @@ namespace ECommerce.Api.Migrations
 
                     b.HasIndex("UserId", "CreatedAtUtc");
 
-                    b.ToTable("Orders", (string)null);
+                    b.ToTable("Orders");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Entities.OrderItem", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.OrderItem", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -533,10 +494,10 @@ namespace ECommerce.Api.Migrations
 
                     b.HasIndex("ProductId");
 
-                    b.ToTable("OrderItems", (string)null);
+                    b.ToTable("OrderItems");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Entities.OrderStatusHistory", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.OrderStatusHistory", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -560,10 +521,10 @@ namespace ECommerce.Api.Migrations
 
                     b.HasIndex("OrderId");
 
-                    b.ToTable("OrderStatusHistory", (string)null);
+                    b.ToTable("OrderStatusHistory");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Entities.Payment", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.Payment", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -623,10 +584,10 @@ namespace ECommerce.Api.Migrations
                         .IsUnique()
                         .HasFilter("\"PaymentStatus\" = 'Succeeded'");
 
-                    b.ToTable("Payments", (string)null);
+                    b.ToTable("Payments");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Entities.Product", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.Product", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -683,10 +644,10 @@ namespace ECommerce.Api.Migrations
 
                     b.HasIndex("Name");
 
-                    b.ToTable("Products", (string)null);
+                    b.ToTable("Products");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Entities.ProductImage", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.ProductImage", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -718,7 +679,49 @@ namespace ECommerce.Api.Migrations
                         .IsUnique()
                         .HasFilter("\"IsPrimary\" = 1");
 
-                    b.ToTable("ProductImages", (string)null);
+                    b.ToTable("ProductImages");
+                });
+
+            modelBuilder.Entity("ECommerce.Api.Domain.TemporaryUpload", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ExpiresAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UploadedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc");
+
+                    b.HasIndex("UploadedByUserId");
+
+                    b.ToTable("TemporaryUploads");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
@@ -849,7 +852,7 @@ namespace ECommerce.Api.Migrations
 
             modelBuilder.Entity("ECommerce.Api.Domain.Cart", b =>
                 {
-                    b.HasOne("ECommerce.Api.Entities.ApplicationUser", "User")
+                    b.HasOne("ECommerce.Api.Domain.ApplicationUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade);
@@ -865,7 +868,7 @@ namespace ECommerce.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("ECommerce.Api.Entities.Product", "Product")
+                    b.HasOne("ECommerce.Api.Domain.Product", "Product")
                         .WithMany()
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -876,20 +879,9 @@ namespace ECommerce.Api.Migrations
                     b.Navigation("Product");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Domain.TemporaryUpload", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.Order", b =>
                 {
-                    b.HasOne("ECommerce.Api.Entities.ApplicationUser", "UploadedBy")
-                        .WithMany()
-                        .HasForeignKey("UploadedByUserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("UploadedBy");
-                });
-
-            modelBuilder.Entity("ECommerce.Api.Entities.Order", b =>
-                {
-                    b.HasOne("ECommerce.Api.Entities.ApplicationUser", "User")
+                    b.HasOne("ECommerce.Api.Domain.ApplicationUser", "User")
                         .WithMany("Orders")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -898,15 +890,15 @@ namespace ECommerce.Api.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Entities.OrderItem", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.OrderItem", b =>
                 {
-                    b.HasOne("ECommerce.Api.Entities.Order", "Order")
+                    b.HasOne("ECommerce.Api.Domain.Order", "Order")
                         .WithMany("Items")
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("ECommerce.Api.Entities.Product", "Product")
+                    b.HasOne("ECommerce.Api.Domain.Product", "Product")
                         .WithMany("OrderItems")
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -917,9 +909,9 @@ namespace ECommerce.Api.Migrations
                     b.Navigation("Product");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Entities.OrderStatusHistory", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.OrderStatusHistory", b =>
                 {
-                    b.HasOne("ECommerce.Api.Entities.Order", "Order")
+                    b.HasOne("ECommerce.Api.Domain.Order", "Order")
                         .WithMany("StatusHistory")
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -928,9 +920,9 @@ namespace ECommerce.Api.Migrations
                     b.Navigation("Order");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Entities.Payment", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.Payment", b =>
                 {
-                    b.HasOne("ECommerce.Api.Entities.Order", "Order")
+                    b.HasOne("ECommerce.Api.Domain.Order", "Order")
                         .WithMany("Payments")
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -939,9 +931,9 @@ namespace ECommerce.Api.Migrations
                     b.Navigation("Order");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Entities.Product", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.Product", b =>
                 {
-                    b.HasOne("ECommerce.Api.Entities.Category", "Category")
+                    b.HasOne("ECommerce.Api.Domain.Category", "Category")
                         .WithMany("Products")
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -950,15 +942,26 @@ namespace ECommerce.Api.Migrations
                     b.Navigation("Category");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Entities.ProductImage", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.ProductImage", b =>
                 {
-                    b.HasOne("ECommerce.Api.Entities.Product", "Product")
+                    b.HasOne("ECommerce.Api.Domain.Product", "Product")
                         .WithMany("Images")
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("ECommerce.Api.Domain.TemporaryUpload", b =>
+                {
+                    b.HasOne("ECommerce.Api.Domain.ApplicationUser", "UploadedBy")
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("UploadedBy");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -972,7 +975,7 @@ namespace ECommerce.Api.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
                 {
-                    b.HasOne("ECommerce.Api.Entities.ApplicationUser", null)
+                    b.HasOne("ECommerce.Api.Domain.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -981,7 +984,7 @@ namespace ECommerce.Api.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<System.Guid>", b =>
                 {
-                    b.HasOne("ECommerce.Api.Entities.ApplicationUser", null)
+                    b.HasOne("ECommerce.Api.Domain.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -996,7 +999,7 @@ namespace ECommerce.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("ECommerce.Api.Entities.ApplicationUser", null)
+                    b.HasOne("ECommerce.Api.Domain.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1005,11 +1008,16 @@ namespace ECommerce.Api.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<System.Guid>", b =>
                 {
-                    b.HasOne("ECommerce.Api.Entities.ApplicationUser", null)
+                    b.HasOne("ECommerce.Api.Domain.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ECommerce.Api.Domain.ApplicationUser", b =>
+                {
+                    b.Navigation("Orders");
                 });
 
             modelBuilder.Entity("ECommerce.Api.Domain.Cart", b =>
@@ -1017,17 +1025,12 @@ namespace ECommerce.Api.Migrations
                     b.Navigation("Items");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Entities.ApplicationUser", b =>
-                {
-                    b.Navigation("Orders");
-                });
-
-            modelBuilder.Entity("ECommerce.Api.Entities.Category", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.Category", b =>
                 {
                     b.Navigation("Products");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Entities.Order", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.Order", b =>
                 {
                     b.Navigation("Items");
 
@@ -1036,7 +1039,7 @@ namespace ECommerce.Api.Migrations
                     b.Navigation("StatusHistory");
                 });
 
-            modelBuilder.Entity("ECommerce.Api.Entities.Product", b =>
+            modelBuilder.Entity("ECommerce.Api.Domain.Product", b =>
                 {
                     b.Navigation("Images");
 

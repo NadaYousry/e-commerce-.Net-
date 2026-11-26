@@ -31,4 +31,15 @@ public sealed class AuthController(IAuthService authService, GuestCartCookie gue
         await authService.LogoutAsync(User.GetUserId(), guestCartCookie.IssueOrRenew(HttpContext));
         return NoContent();
     }
+
+    // The link in the staff invitation email. Anonymous: the signed, expiring token in the link is the proof.
+    [HttpPost("accept-invitation")]
+    public async Task<ActionResult<AuthResponse>> AcceptInvitation([FromBody] AcceptInvitationRequest request) =>
+        Ok(await authService.AcceptInvitationAsync(request));
+
+    // Plain [Authorize] (no roles), so it also accepts the restricted token of a user who still has a temporary password.
+    [Authorize]
+    [HttpPost("change-password")]
+    public async Task<ActionResult<AuthResponse>> ChangePassword([FromBody] ChangePasswordRequest request) =>
+        Ok(await authService.ChangePasswordAsync(User.GetUserId(), request));
 }

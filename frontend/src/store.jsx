@@ -77,6 +77,9 @@ export function StoreProvider({ children }) {
 
   // UI hints only; the API enforces roles on every endpoint.
   const isAdmin = Boolean(user?.roles?.includes('Admin'))
+  const isEditor = Boolean(user?.roles?.includes('Editor'))
+  // Staff (admins and editors) work in the dashboard and never shop.
+  const isStaff = isAdmin || isEditor
   const isCustomer = Boolean(user?.roles?.includes('Customer'))
 
   useEffect(() => {
@@ -89,8 +92,8 @@ export function StoreProvider({ children }) {
   // Load the cart whenever the identity changes: on start, after sign-in (the server has merged the
   // guest cart into the account) and after sign-out (the cart now belongs to this browser's guest cookie).
   useEffect(() => {
-    if (isAdmin) {
-      return undefined // admins don't shop, so they have no cart (see shownCart below)
+    if (isStaff) {
+      return undefined // staff don't shop, so they have no cart (see shownCart below)
     }
 
     let ignore = false
@@ -106,7 +109,7 @@ export function StoreProvider({ children }) {
     return () => {
       ignore = true
     }
-  }, [token, isAdmin, fetchCart])
+  }, [token, isStaff, fetchCart])
 
   const refreshCart = useCallback(async () => {
     try {
@@ -165,16 +168,24 @@ export function StoreProvider({ children }) {
   function signIn(data) {
     setSession({
       token: data.token,
-      user: { email: data.email, displayName: data.displayName, roles: data.roles ?? [] },
+      user: {
+        email: data.email,
+        displayName: data.displayName,
+        roles: data.roles ?? [],
+        // Signed in with an admin-issued temporary password: App shows only the change-password screen.
+        mustChangePassword: Boolean(data.mustChangePassword),
+      },
     })
   }
 
-  const shownCart = isAdmin ? EMPTY_CART : cart
+  const shownCart = isStaff ? EMPTY_CART : cart
 
   const value = {
     token,
     user,
     isAdmin,
+    isEditor,
+    isStaff,
     isCustomer,
     cart: shownCart,
     cartLines: shownCart?.lines ?? [],

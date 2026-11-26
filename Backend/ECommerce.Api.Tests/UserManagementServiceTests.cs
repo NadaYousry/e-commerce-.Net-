@@ -7,12 +7,12 @@ namespace ECommerce.Api.Tests;
 
 public sealed class UserManagementServiceTests : IdentityTestBase
 {
-    private UserManagementService Service => new(Db, UserManager, RoleManager);
+    private UserManagementService Service => new(Db, UserManager, RoleManager, TestCheckout.Emails(Db));
 
     [Fact]
     public async Task CreateUser_TrimsInput_AndLinksRoleThroughUserRolesTable()
     {
-        var created = await Service.CreateAsync(new CreateUserRequest
+        var created = await Service.CreateAsync(Guid.NewGuid(), new CreateUserRequest
         {
             DisplayName = "  New Admin  ",
             Email = "  new.admin@example.com ",
@@ -34,18 +34,52 @@ public sealed class UserManagementServiceTests : IdentityTestBase
     {
         await CreateUserAsync("taken@example.com");
 
-        var badRole = await Assert.ThrowsAsync<RequestValidationException>(() => Service.CreateAsync(new CreateUserRequest
+        var badRole = await Assert.ThrowsAsync<RequestValidationException>(() => Service.CreateAsync(Guid.NewGuid(), new CreateUserRequest
         {
             DisplayName = "Someone", Email = "someone@example.com", Password = Password, Role = "SuperUser",
         }));
-        var duplicate = await Assert.ThrowsAsync<RequestValidationException>(() => Service.CreateAsync(new CreateUserRequest
+        var duplicate = await Assert.ThrowsAsync<RequestValidationException>(() => Service.CreateAsync(Guid.NewGuid(), new CreateUserRequest
         {
-            DisplayName = "Someone", Email = "taken@example.com", Password = Password, Role = AppRoles.Customer,
+            DisplayName = "Someone", Email = "taken@example.com", Password = Password, Role = AppRoles.Editor,
         }));
 
         Assert.True(badRole.Errors.ContainsKey("Role"));
         Assert.True(duplicate.Errors.ContainsKey(nameof(CreateUserRequest.Email)));
         Assert.False(await Db.Users.AnyAsync(user => user.Email == "someone@example.com"));
+    }
+
+    [Fact]
+    public async Task CreateUser_AcceptsEditor()
+    {
+        var created = await Service.CreateAsync(Guid.NewGuid(), new CreateUserRequest
+        {
+            DisplayName = "Catalog Editor", Email = "editor@example.com", Password = Password, Role = AppRoles.Editor,
+        });
+
+        Assert.Equal(AppRoles.Editor, created.Role);
+        Assert.Equal([AppRoles.Editor], created.Roles);
+    }
+
+    [Fact]
+    public async Task CreateUser_RejectsCustomerRole_BecauseCustomersRegisterThemselves()
+    {
+        var error = await Assert.ThrowsAsync<RequestValidationException>(() => Service.CreateAsync(Guid.NewGuid(), new CreateUserRequest
+        {
+            DisplayName = "Shopper", Email = "shopper@example.com", Password = Password, Role = AppRoles.Customer,
+        }));
+
+        Assert.True(error.Errors.ContainsKey("Role"));
+        Assert.False(await Db.Users.AnyAsync(user => user.Email == "shopper@example.com"));
+    }
+
+    [Fact]
+    public async Task GetRoles_MarksOnlyStaffRolesAsAssignable()
+    {
+        var roles = await Service.GetRolesAsync();
+
+        Assert.True(roles.Single(r => r.Name == AppRoles.Admin).IsAssignable);
+        Assert.True(roles.Single(r => r.Name == AppRoles.Editor).IsAssignable);
+        Assert.False(roles.Single(r => r.Name == AppRoles.Customer).IsAssignable);
     }
 
     [Fact]
@@ -68,14 +102,34 @@ public sealed class UserManagementServiceTests : IdentityTestBase
     public async Task ChangeRole_ReplacesRole_AndInvalidatesExistingTokens()
     {
         var admin = await CreateUserAsync("admin@example.com", AppRoles.Admin);
-        var shopper = await CreateUserAsync("shopper@example.com");
-        var stampBefore = shopper.SecurityStamp;
+        var editor = await CreateUserAsync("editor@example.com", AppRoles.Editor);
+        var stampBefore = editor.SecurityStamp;
 
-        var promoted = await Service.ChangeRoleAsync(admin.Id, shopper.Id, AppRoles.Admin);
+        var promoted = await Service.ChangeRoleAsync(admin.Id, editor.Id, AppRoles.Admin);
 
         Assert.Equal([AppRoles.Admin], promoted.Roles);
-        var reloaded = await UserManager.FindByIdAsync(shopper.Id.ToString());
+        var reloaded = await UserManager.FindByIdAsync(editor.Id.ToString());
         Assert.NotEqual(stampBefore, reloaded!.SecurityStamp);
+
+        var demoted = await Service.ChangeRoleAsync(admin.Id, editor.Id, AppRoles.Editor);
+        Assert.Equal([AppRoles.Editor], demoted.Roles);
+    }
+
+    [Fact]
+    public async Task ChangeRole_KeepsCustomersAndStaffSeparate()
+    {
+        var admin = await CreateUserAsync("admin@example.com", AppRoles.Admin);
+        var shopper = await CreateUserAsync("shopper@example.com");
+        var editor = await CreateUserAsync("editor@example.com", AppRoles.Editor);
+
+        // A customer can't be promoted to staff...
+        await Assert.ThrowsAsync<BusinessRuleException>(() => Service.ChangeRoleAsync(admin.Id, shopper.Id, AppRoles.Editor));
+        // ...and staff can't be turned into customers.
+        var toCustomer = await Assert.ThrowsAsync<RequestValidationException>(() => Service.ChangeRoleAsync(admin.Id, editor.Id, AppRoles.Customer));
+
+        Assert.True(toCustomer.Errors.ContainsKey("Role"));
+        Assert.True(await UserManager.IsInRoleAsync(shopper, AppRoles.Customer));
+        Assert.True(await UserManager.IsInRoleAsync(editor, AppRoles.Editor));
     }
 
     [Fact]
@@ -84,7 +138,7 @@ public sealed class UserManagementServiceTests : IdentityTestBase
         var admin = await CreateUserAsync("admin@example.com", AppRoles.Admin);
         await CreateUserAsync("other.admin@example.com", AppRoles.Admin);
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() => Service.ChangeRoleAsync(admin.Id, admin.Id, AppRoles.Customer));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => Service.ChangeRoleAsync(admin.Id, admin.Id, AppRoles.Editor));
         Assert.True(await UserManager.IsInRoleAsync(admin, AppRoles.Admin));
     }
 
@@ -96,7 +150,7 @@ public sealed class UserManagementServiceTests : IdentityTestBase
         await CreateUserAsync("inactive.admin@example.com", AppRoles.Admin, isActive: false);
         var callerId = Guid.NewGuid();
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() => Service.ChangeRoleAsync(callerId, lastAdmin.Id, AppRoles.Customer));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => Service.ChangeRoleAsync(callerId, lastAdmin.Id, AppRoles.Editor));
         await Assert.ThrowsAsync<BusinessRuleException>(() => Service.SetActiveAsync(callerId, lastAdmin.Id, false));
     }
 
@@ -115,17 +169,13 @@ public sealed class UserManagementServiceTests : IdentityTestBase
     }
 
     [Fact]
-    public async Task UpdateDetails_TrimsAndRejectsEmailUsedByAnotherUser()
+    public async Task UpdateDetails_TrimsNameAndKeepsEmail()
     {
         var first = await CreateUserAsync("first@example.com");
-        await CreateUserAsync("second@example.com");
 
-        var updated = await Service.UpdateDetailsAsync(first.Id, new UpdateUserRequest { DisplayName = "  First Person ", Email = " first.new@example.com " });
+        var updated = await Service.UpdateDetailsAsync(first.Id, new UpdateUserRequest { DisplayName = "  First Person " });
         Assert.Equal("First Person", updated.DisplayName);
-        Assert.Equal("first.new@example.com", updated.Email);
-
-        await Assert.ThrowsAsync<RequestValidationException>(() =>
-            Service.UpdateDetailsAsync(first.Id, new UpdateUserRequest { DisplayName = "First", Email = "second@example.com" }));
+        Assert.Equal("first@example.com", updated.Email);
     }
 
     [Fact]

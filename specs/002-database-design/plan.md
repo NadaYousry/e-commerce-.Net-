@@ -1,5 +1,7 @@
 # Database Design Plan
 
+> **Revision 2026-11-26:** this plan covers the initial five-table schema. The model has since grown through nine migrations; see `data-model.md` for the current schema. The concept notes below still apply. One note changed: the browser cart is no longer the request source; checkout reads the server cart (spec 008).
+
 ## Implementation Design
 1. Add the Identity user extension, Product, Order, OrderItem, and Payment entity classes.
 2. Configure keys, constraints, indexes, decimal precision, relationships, enum serialization, and delete behavior with EF Core Fluent API.

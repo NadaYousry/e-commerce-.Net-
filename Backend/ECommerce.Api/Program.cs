@@ -24,7 +24,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI(options => options.SwaggerEndpoint("/openapi/v1.json", "ECommerce API v1"));
 }
 
-app.UseProductImages();
+app.UseProductImages(); // serves product images from the file system (wwwroot/images/products)
 app.UseCors(ServiceCollectionExtensions.CorsPolicyName);
 app.UseAuthentication();     // who is calling (JWT)
 app.UseAuthorization();      // may they call this endpoint ([Authorize])

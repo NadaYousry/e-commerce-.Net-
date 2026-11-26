@@ -1,0 +1,1826 @@
+<title>Atelier Project Walkthrough</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+<style>
+/* Layout: a full-screen stage showing one slide at a time; content sits in a 1240px column.
+   Single dark "projector" look in the store's own navy + royal-blue identity. */
+:root{
+  --ink:#071024; --navy:#0b1733; --panel:#0f1f42; --panel-2:#152a57;
+  --line:rgba(140,200,240,.14); --line-strong:rgba(140,200,240,.32);
+  --text:#eaf0fc; --muted:#a6b5d3; --subtle:#7486ab;
+  --accent:#6687ff; --accent-deep:#2f55d4; --sky:#8cc8f0; --teal:#4fd1b5; --amber:#f2b84f; --rose:#f2788a; --violet:#a68cff;
+  --display:'Plus Jakarta Sans','Inter',system-ui,sans-serif;
+  --body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,'Cascadia Code',Consolas,monospace;
+  --ease:cubic-bezier(.2,.7,.3,1);
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--ink);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.55;overflow:hidden;-webkit-font-smoothing:antialiased}
+table{font:inherit;color:inherit;border-collapse:collapse}
+code,.mono{font-family:var(--mono);font-size:.9em}
+code{color:var(--sky)}
+a{color:var(--sky)}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--sky);outline-offset:3px;border-radius:6px}
+
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
+.glow{position:fixed;inset:-20%;z-index:0;pointer-events:none;background:
+  radial-gradient(40% 35% at 15% 10%, rgba(47,85,212,.28), transparent 70%),
+  radial-gradient(35% 30% at 90% 90%, rgba(140,200,240,.12), transparent 70%);}
+
+/* ---------- stage ---------- */
+.deck{position:fixed;inset:0;z-index:1}
+.slide{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;display:flex;
+  padding-block:calc(env(safe-area-inset-top,0px) + 54px) calc(env(safe-area-inset-bottom,0px) + 92px);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  visibility:hidden;opacity:0;transform:translateX(48px) scale(.985);
+  transition:opacity .45s var(--ease),transform .6s var(--ease),visibility 0s linear .6s}
+.slide.before{transform:translateX(-48px) scale(.985)}
+.slide.active{visibility:visible;opacity:1;transform:none;transition:opacity .55s var(--ease),transform .75s var(--ease),visibility 0s}
+.wrap{margin:auto;width:100%;max-width:1240px;padding-inline:clamp(0px,2.5vw,36px);min-width:0}
+
+.slide.active .r{animation:rise .8s var(--ease) both;animation-delay:calc(var(--i,0) * 75ms + 120ms)}
+@keyframes rise{from{opacity:0;transform:translateY(20px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+.slide.active .pop{animation:pop .7s var(--ease) both;animation-delay:calc(var(--i,0) * 75ms + 120ms)}
+@keyframes pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+
+/* ---------- type ---------- */
+.eyebrow{display:flex;align-items:center;gap:10px;font:500 12px/1.2 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--sky);margin:0 0 14px}
+.eyebrow::before{content:"";width:28px;height:1px;background:currentColor;opacity:.7}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.02em}
+h2.title{font-size:clamp(28px,3.3vw,46px);line-height:1.1;font-weight:700;max-width:24ch}
+h3{font-size:18px;font-weight:600;letter-spacing:-.01em}
+.lead{color:var(--muted);font-size:clamp(15px,1.25vw,18px);max-width:72ch;margin:14px 0 0}
+.head{margin-bottom:clamp(20px,3vh,34px)}
+.muted{color:var(--muted)} .subtle{color:var(--subtle)}
+.grad{background:linear-gradient(100deg,var(--text) 10%,var(--sky) 55%,var(--accent) 95%);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* ---------- shared pieces ---------- */
+.panel{background:linear-gradient(180deg,rgba(21,42,87,.72),rgba(15,31,66,.72));border:1px solid var(--line);border-radius:16px;padding:18px 20px;min-width:0;backdrop-filter:blur(6px)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid var(--line-strong);font-size:13px;color:var(--text);background:rgba(15,31,66,.6);white-space:nowrap}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--c,var(--sky));box-shadow:0 0 10px var(--c,var(--sky))}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:1000px){.g4,.g5{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.g2,.g3,.g4,.g5{grid-template-columns:minmax(0,1fr)}}
+.kicker{font:600 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--c,var(--sky))}
+.scroll-x{overflow-x:auto;min-width:0}
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line-strong);background:rgba(15,31,66,.7);border-radius:999px;padding:7px 14px;font-size:13px;cursor:pointer;transition:background .2s,border-color .2s}
+.btn:hover{background:var(--panel-2);border-color:var(--sky)}
+
+/* ---------- title slide ---------- */
+.hero-title{font-size:clamp(64px,12vw,168px);font-weight:800;line-height:.9;letter-spacing:-.05em;margin:6px 0 0;display:flex;flex-wrap:wrap}
+.hero-title .ch{display:inline-block}
+.slide.active .hero-title .ch{animation:letter 1s var(--ease) both;animation-delay:calc(var(--i) * 70ms + 200ms)}
+@keyframes letter{from{opacity:0;transform:translateY(60%) rotate(8deg);filter:blur(10px)}to{opacity:1;transform:none;filter:none}}
+.hero-title .dot{color:var(--accent)}
+.hero-sub{font-size:clamp(17px,1.6vw,22px);color:var(--muted);max-width:56ch;margin:22px 0 28px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:40px;align-items:center}
+@media (max-width:900px){.hero-grid{grid-template-columns:minmax(0,1fr)}.orbit{display:none}}
+.hint{margin-top:34px;font:12px var(--mono);color:var(--subtle);display:flex;gap:16px;flex-wrap:wrap}
+.hint kbd{font:inherit;border:1px solid var(--line-strong);border-radius:6px;padding:1px 6px;color:var(--text)}
+.orbit{position:relative;aspect-ratio:1;max-width:460px;width:100%;justify-self:center}
+.orbit .ring{position:absolute;inset:var(--inset);border:1px dashed var(--line-strong);border-radius:50%;animation:spin var(--t) linear infinite}
+.orbit .ring span{position:absolute;top:-15px;left:50%;transform:translateX(-50%);font:500 11.5px var(--mono);padding:6px 10px;border-radius:999px;background:var(--panel-2);border:1px solid var(--c);color:var(--c);white-space:nowrap;animation:spin var(--t) linear infinite reverse}
+.orbit .ring span.b{top:auto;bottom:-15px}
+.orbit .core{position:absolute;inset:36%;border-radius:50%;display:grid;place-items:center;text-align:center;background:radial-gradient(circle at 30% 30%,var(--accent),var(--accent-deep) 60%,#132a6b);box-shadow:0 0 80px rgba(102,135,255,.45);font:700 15px/1.2 var(--display)}
+.orbit .core small{display:block;font:500 11px var(--mono);color:#d6e1ff;margin-top:4px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.orbit .ring span{transform-origin:center}
+
+/* ---------- agenda ---------- */
+.agenda{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+@media (max-width:1000px){.agenda{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.agenda{grid-template-columns:minmax(0,1fr)}}
+.ag{display:flex;flex-direction:column;gap:10px;text-align:left;cursor:pointer;transition:translate .3s var(--ease),border-color .3s}
+.ag:hover{translate:0 -4px;border-color:var(--sky)}
+.head-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.head-top .eyebrow{margin:0}
+
+/* ---------- all features ---------- */
+.fi{display:flex;flex-direction:column;gap:9px;text-align:left;cursor:pointer;min-height:100%;
+  background:radial-gradient(circle at 100% 0,color-mix(in srgb,var(--c) 20%,transparent),transparent 55%),linear-gradient(180deg,rgba(21,42,87,.72),rgba(15,31,66,.72));
+  transition:translate .3s var(--ease),border-color .3s,box-shadow .3s}
+.fi:hover,.fi:focus-visible{translate:0 -5px;border-color:var(--c);box-shadow:0 18px 40px -20px var(--c)}
+.fi .n{font:800 30px/1 var(--display);color:var(--c);font-variant-numeric:tabular-nums}
+.fi .fi-title{font:600 16px/1.25 var(--display);letter-spacing:-.01em}
+.fi .fi-blurb{font-size:13px;color:var(--muted);line-height:1.45}
+.fi .tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:auto;padding-top:4px}
+.fi .tags span{font:500 10.5px var(--mono);padding:3px 7px;border-radius:6px;border:1px solid color-mix(in srgb,var(--c) 40%,transparent);color:var(--c);overflow-wrap:anywhere}
+.fi .go{display:flex;justify-content:space-between;font:500 11.5px var(--mono);color:var(--subtle);border-top:1px solid var(--line);padding-top:8px}
+.fi:hover .go b{color:var(--c)}
+.fi .go b{font-weight:600;transition:color .3s}
+.ag .n{font:700 34px/1 var(--display);color:var(--c);opacity:.9}
+.ag ul{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:13.5px;color:var(--muted)}
+.ag li::before{content:"› ";color:var(--c)}
+.feat-links{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+.feat-links button{cursor:pointer}
+.feat-links button:hover{border-color:var(--sky)}
+
+/* ---------- overview ---------- */
+.role{display:grid;gap:10px;align-content:start}
+.role ul{margin:0;padding-left:18px;color:var(--muted);font-size:14.5px;display:grid;gap:4px}
+.role .who{display:flex;align-items:center;gap:10px}
+.role .badge{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 18%,transparent);border:1px solid color-mix(in srgb,var(--c) 55%,transparent);color:var(--c);font:700 15px var(--display)}
+.stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:18px}
+@media (max-width:1000px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:520px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{padding:16px}
+.stat b{display:block;font:800 clamp(30px,3vw,42px)/1 var(--display);font-variant-numeric:tabular-nums;color:var(--text)}
+.stat span{font-size:12.5px;color:var(--muted)}
+
+/* ---------- svg diagrams ---------- */
+.diagram{width:100%;height:auto;display:block}
+.diagram text{font-family:var(--body);fill:var(--text)}
+.diagram .t-title{font:700 19px var(--display);fill:var(--text)}
+.diagram .t-sub{font:500 11px var(--mono);fill:var(--muted)}
+.diagram .t-row{font:500 13px var(--body);fill:var(--text)}
+.diagram .t-small{font:500 10.5px var(--mono);fill:var(--muted)}
+.diagram .box{fill:rgba(15,31,66,.85);stroke:var(--line-strong);stroke-width:1.2}
+.diagram .inner{fill:rgba(21,42,87,.9);stroke:var(--line);stroke-width:1}
+.diagram .flow{fill:none;stroke-width:2;stroke-linecap:round}
+.diagram .flow.dash{stroke-dasharray:6 6}
+.slide.active .diagram .draw{stroke-dasharray:1;stroke-dashoffset:1;animation:draw-line 1.3s var(--ease) both;animation-delay:calc(var(--i,0) * 110ms + 500ms)}
+.slide.active .diagram .draw.dash{stroke-dasharray:none}
+@keyframes draw-line{to{stroke-dashoffset:0}}
+.slide.active .diagram .node{animation:node-in .8s var(--ease) both;animation-delay:calc(var(--i,0) * 90ms + 150ms);transform-box:fill-box;transform-origin:center}
+@keyframes node-in{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+.packet{filter:drop-shadow(0 0 6px currentColor)}
+.arch-wrap{min-width:760px}
+
+/* ---------- ER diagram ---------- */
+.er-wrap{min-width:880px}
+.er .card rect.bgc{fill:rgba(13,27,58,.95);stroke:color-mix(in srgb,var(--c) 55%,transparent);stroke-width:1.3}
+.er .card rect.hd{fill:color-mix(in srgb,var(--c) 22%,rgba(13,27,58,1))}
+.er .card .name{font:700 13.5px var(--display);fill:var(--text)}
+.er .card .col{font:500 11.5px var(--mono);fill:var(--muted)}
+.er .card .tag{font:600 9.5px var(--mono);fill:var(--c)}
+.er .link{fill:none;stroke:var(--line-strong);stroke-width:1.6}
+.er .link.copy{stroke-dasharray:5 5;stroke:var(--amber)}
+.er .lbl{font:600 10px var(--mono);fill:var(--subtle)}
+.er .card{cursor:pointer;transition:opacity .25s}
+.er .link,.er .lbl{transition:opacity .25s,stroke .25s}
+.er.focus .card:not(.hl){opacity:.28}
+.er.focus .link:not(.hl),.er.focus .lbl:not(.hl){opacity:.12}
+.er.focus .link.hl{stroke:var(--sky);stroke-width:2.4}
+.er.focus .lbl.hl{fill:var(--sky)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:12px;font-size:12.5px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;border-radius:3px;background:var(--c)}
+.legend .ln{width:22px;height:0;border-top:2px solid var(--line-strong);border-radius:0;background:none}
+.legend .ln.copy{border-top:2px dashed var(--amber)}
+
+/* ---------- tools ---------- */
+.tool{display:grid;gap:8px;align-content:start;position:relative;overflow:hidden}
+.tool::after{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,var(--c),transparent)}
+.tool .tn{font:600 16px/1.25 var(--display)}
+.tool p{margin:0;font-size:13.5px;color:var(--muted);line-height:1.5}
+.tool p b{font:600 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--c);margin-right:6px}
+
+/* ---------- pipeline ---------- */
+.pipe{position:relative;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px;padding-top:26px}
+.pipe .track{position:absolute;left:4%;right:4%;top:8px;height:2px;background:linear-gradient(90deg,var(--sky),var(--accent),var(--violet))}
+.pipe .track::after{content:"";position:absolute;top:-5px;left:0;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 0 16px var(--sky),0 0 4px #fff}
+.slide.active .pipe .track::after{animation:req 3.6s ease-in-out 1s infinite}
+@keyframes req{0%{left:0;opacity:0}8%{opacity:1}92%{opacity:1}100%{left:100%;opacity:0}}
+.mw{padding:12px;display:grid;gap:6px;align-content:start}
+.mw .mono{font-size:11.5px;color:var(--c)}
+.mw b{font:600 14px/1.25 var(--display)}
+.mw span{font-size:12px;color:var(--muted);line-height:1.4}
+@media (max-width:1000px){.pipe{grid-template-columns:repeat(4,minmax(0,1fr))}.pipe .track{display:none}}
+@media (max-width:520px){.pipe{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.err{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:baseline;padding:14px 16px}
+.err .code{font:800 26px/1 var(--display);color:var(--c);grid-row:span 2}
+.err .ex{font:500 12.5px var(--mono);color:var(--text);overflow-wrap:anywhere}
+.err .eg{font-size:12.5px;color:var(--muted)}
+
+/* ---------- structure tree ---------- */
+.tree{font:13px/1.75 var(--mono);white-space:pre;color:var(--muted);margin:0}
+.tree .d{color:var(--sky);font-weight:600}
+.tree .c{color:var(--subtle)}
+.tree .f{color:var(--teal)}
+.slide.active .tree .tl{display:inline-block;animation:type .5s var(--ease) both;animation-delay:calc(var(--j,0) * 38ms + 300ms)}
+@keyframes type{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+.layers{display:grid;gap:10px}
+.layer{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:center;padding:12px 16px}
+.layer b{font:600 13px var(--mono);color:var(--c)}
+.layer span{font-size:13.5px;color:var(--muted)}
+.down{justify-self:center;color:var(--subtle);font-size:14px;line-height:1}
+
+/* ---------- db rules ---------- */
+.rule{display:grid;gap:6px;padding:14px 16px;align-content:start}
+.rule .nm{font:600 12px var(--mono);color:var(--c);overflow-wrap:anywhere}
+.rule .sql{font:500 11.5px var(--mono);color:var(--text);background:rgba(7,16,36,.7);border:1px solid var(--line);border-radius:8px;padding:6px 8px;overflow-wrap:anywhere}
+.rule p{margin:0;font-size:13px;color:var(--muted)}
+.del{width:100%;font-size:13px}
+.del th{font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--subtle);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+.del td{padding:7px 10px;border-bottom:1px solid var(--line);color:var(--muted);vertical-align:top}
+.del td:first-child{font-family:var(--mono);font-size:12px;color:var(--text);white-space:nowrap}
+.pill{display:inline-block;font:600 10.5px var(--mono);padding:2px 8px;border-radius:999px;border:1px solid var(--c);color:var(--c);background:color-mix(in srgb,var(--c) 12%,transparent)}
+
+/* ---------- migrations timeline ---------- */
+.tline{position:relative;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:8px;padding-top:40px}
+.tline .bar{position:absolute;left:3%;right:3%;top:17px;height:2px;background:linear-gradient(90deg,var(--sky),var(--accent),var(--amber));transform-origin:left}
+.slide.active .tline .bar{animation:grow 1.6s var(--ease) .3s both}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.mig{position:relative;padding:12px 10px;display:grid;gap:6px;align-content:start}
+.mig::before{content:"";position:absolute;top:-29px;left:50%;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--ink);border:2px solid var(--c);box-shadow:0 0 12px var(--c)}
+.mig .dt{font:500 10.5px var(--mono);color:var(--subtle)}
+.mig b{font:600 12.5px var(--mono);color:var(--c);overflow-wrap:anywhere}
+.mig span{font-size:12px;color:var(--muted);line-height:1.4}
+@media (max-width:1100px){.tline{grid-template-columns:repeat(5,minmax(0,1fr));row-gap:46px}.tline .bar{display:none}}
+@media (max-width:560px){.tline{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ---------- feature: flow ---------- */
+.flow-grid{display:grid;grid-template-columns:minmax(260px,.85fr) minmax(0,2.15fr);gap:22px;align-items:start}
+@media (max-width:1050px){.flow-grid{grid-template-columns:minmax(0,1fr)}}
+.tools-list{display:grid;gap:10px}
+.tl-item{padding:12px 14px;display:grid;gap:4px;border-left:2px solid var(--accent)}
+.tl-item .tn{font:600 14.5px/1.3 var(--display)}
+.tl-item p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.45}
+.tl-item p b{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--sky);margin-right:5px}
+.side-title{font:600 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--subtle);margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.note{padding:12px 14px;font-size:13px;color:var(--muted);border:1px dashed var(--line-strong);border-radius:12px;margin-top:10px}
+.note b{color:var(--text)}
+
+.seq-card{padding:16px 16px 10px}
+.seq-scroll{overflow-x:auto;min-width:0}
+.seq{position:relative;min-width:700px}
+.seq-head{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));position:relative;z-index:1}
+.lane{justify-self:center;text-align:center;font:600 11.5px/1.25 var(--mono);padding:7px 10px;border-radius:9px;border:1px solid color-mix(in srgb,var(--c) 55%,transparent);background:color-mix(in srgb,var(--c) 14%,var(--navy));color:var(--c);max-width:96%}
+.seq-body{position:relative;padding-top:8px}
+.lifeline{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed color-mix(in srgb,var(--c) 45%,transparent)}
+.seq-row{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));padding:7px 0 17px}
+.seq-label{position:relative;z-index:1;text-align:center;font-size:13px;line-height:1.35;padding:0 6px;min-width:0}
+.seq-label code{color:var(--text);font-size:12px;overflow-wrap:anywhere}
+.seq-label small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+.seq-label .num{display:inline-grid;place-items:center;width:18px;height:18px;margin-right:6px;border-radius:50%;font:700 10px var(--mono);background:var(--c);color:var(--ink);vertical-align:1px}
+.seq-row.self .seq-label{justify-self:center;background:color-mix(in srgb,var(--c) 10%,var(--navy));border:1px dashed color-mix(in srgb,var(--c) 60%,transparent);border-radius:10px;padding:6px 10px;max-width:100%}
+.seq-row.self{padding-bottom:10px}
+.seq-arrow{position:absolute;bottom:8px;height:2px;border-radius:2px}
+.seq-arrow.r{background:linear-gradient(90deg,var(--c1),var(--c2));transform-origin:left}
+.seq-arrow.l{background:linear-gradient(90deg,var(--c2),var(--c1));transform-origin:right}
+.seq-arrow::after{content:"";position:absolute;top:-4px;border:5px solid transparent}
+.seq-arrow.r::after{right:-2px;border-left:8px solid var(--c2);border-right:0}
+.seq-arrow.l::after{left:-2px;border-right:8px solid var(--c2);border-left:0}
+.seq-arrow .dot{position:absolute;top:-4px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#fff;box-shadow:0 0 12px var(--c2),0 0 3px #fff;opacity:0}
+.slide.active .seq.play .seq-row{animation:row-in .45s var(--ease) both;animation-delay:calc(var(--d) * 380ms + 450ms)}
+.slide.active .seq.play .seq-arrow{animation:draw-x .55s var(--ease) both;animation-delay:calc(var(--d) * 380ms + 520ms)}
+.slide.active .seq.play .seq-arrow.r .dot{animation:travel-r .75s ease-in-out both;animation-delay:calc(var(--d) * 380ms + 650ms)}
+.slide.active .seq.play .seq-arrow.l .dot{animation:travel-l .75s ease-in-out both;animation-delay:calc(var(--d) * 380ms + 650ms)}
+@keyframes row-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes draw-x{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes travel-r{0%{left:0;opacity:0}15%{opacity:1}85%{opacity:1}100%{left:100%;opacity:0}}
+@keyframes travel-l{0%{left:100%;opacity:0}15%{opacity:1}85%{opacity:1}100%{left:0;opacity:0}}
+
+/* ---------- feature: hood ---------- */
+.hood{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:900px){.hood{grid-template-columns:minmax(0,1fr)}}
+.hp{display:grid;gap:10px;align-content:start;position:relative;overflow:hidden}
+.hp::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c)}
+.hp h3{display:flex;align-items:center;gap:10px;font-size:15px}
+.hp h3 .ico{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c);font:700 11px var(--mono)}
+.hp ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.hp li{display:grid;gap:1px;font-size:13px;color:var(--muted);line-height:1.45;min-width:0}
+.hp li .k{font:500 12px var(--mono);color:var(--c);overflow-wrap:anywhere}
+.hp li.plain{padding-left:14px;position:relative}
+.hp li.plain::before{content:"";position:absolute;left:0;top:.6em;width:6px;height:6px;border-radius:50%;background:var(--c)}
+
+/* ---------- state machine ---------- */
+.sm{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 8px;margin-bottom:18px;min-width:760px}
+.st{position:relative;text-align:center;padding:10px 6px;border-radius:12px;border:1px solid color-mix(in srgb,var(--c) 60%,transparent);background:color-mix(in srgb,var(--c) 14%,var(--navy));font:600 13px var(--display);color:var(--text)}
+.st small{display:block;font:500 10.5px var(--mono);color:var(--muted);margin-top:2px}
+.st:not(.last):not(.cx)::after{content:"→";position:absolute;right:-12px;top:50%;transform:translateY(-50%);color:var(--sky);font:600 14px var(--mono)}
+.cx-mark{text-align:center;font:500 11px var(--mono);color:var(--rose)}
+.st.cx{grid-column:1 / span 3;--c:var(--rose)}
+
+/* ---------- email why ---------- */
+.vs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:800px){.vs{grid-template-columns:minmax(0,1fr)}}
+.vs ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:9px}
+.vs li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;font-size:14px;color:var(--muted)}
+.vs li i{font-style:normal;font:700 13px var(--mono);color:var(--c)}
+.backoff{display:flex;align-items:flex-end;gap:10px;height:120px;margin-top:12px}
+.backoff div{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+.backoff .b{width:100%;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,var(--amber),color-mix(in srgb,var(--amber) 30%,transparent));height:calc(var(--h) * 1%);transform-origin:bottom;min-height:4px}
+.slide.active .backoff .b{animation:bar .9s var(--ease) both;animation-delay:calc(var(--i) * 120ms + 600ms)}
+@keyframes bar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.backoff span{font:500 11px var(--mono);color:var(--muted);white-space:nowrap}
+.mail{display:grid;gap:4px;padding:14px 16px}
+.mail b{font:600 14.5px var(--display)}
+.mail span{font-size:12.5px;color:var(--muted)}
+.mail code{font-size:11px;overflow-wrap:anywhere}
+
+/* ---------- matrix / tables ---------- */
+.mx{width:100%;font-size:13px}
+.mx th,.mx td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:center}
+.mx th:first-child,.mx td:first-child{text-align:left;color:var(--muted)}
+.mx th{font:600 11px var(--mono);color:var(--subtle);text-transform:uppercase;letter-spacing:.08em}
+.y{color:var(--teal);font-weight:700}.n{color:var(--subtle)}.p{color:var(--amber);font-size:12px}
+.cards td{padding:6px 8px;border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted)}
+.cards td:first-child{font-family:var(--mono);color:var(--text);white-space:nowrap;font-size:11.5px}
+
+/* ---------- background jobs ---------- */
+.job{display:grid;gap:12px;align-content:start}
+.clock{width:72px;height:72px;border-radius:50%;border:2px solid color-mix(in srgb,var(--c) 40%,transparent);position:relative}
+.clock::before{content:"";position:absolute;inset:6px;border-radius:50%;border:2px solid transparent;border-top-color:var(--c);animation:spin var(--t,2s) linear infinite}
+.clock::after{content:attr(data-l);position:absolute;inset:0;display:grid;place-items:center;font:600 12px var(--mono);color:var(--c)}
+.job ul{margin:0;padding-left:18px;font-size:13.5px;color:var(--muted);display:grid;gap:5px}
+
+/* ---------- testing / closing ---------- */
+.big{font:800 clamp(64px,9vw,120px)/1 var(--display);font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.files{display:flex;flex-wrap:wrap;gap:6px}
+.files span{font:500 11.5px var(--mono);padding:4px 9px;border-radius:7px;background:rgba(7,16,36,.6);border:1px solid var(--line);color:var(--muted)}
+.cmd{font:500 12.5px/1.8 var(--mono);background:rgba(7,16,36,.75);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0;overflow-x:auto;color:var(--text);white-space:pre}
+.cmd .c{color:var(--subtle)}
+.principle{display:grid;gap:6px;padding:16px}
+.principle b{font:600 15px/1.3 var(--display)}
+.principle span{font-size:13px;color:var(--muted)}
+
+/* ---------- deletes / updates / formats ---------- */
+.verdicts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+@media (max-width:760px){.verdicts{grid-template-columns:minmax(0,1fr)}}
+.verdict{padding:14px 16px;display:grid;gap:4px;border-top:2px solid var(--c)}
+.verdict b{font:700 18px/1.2 var(--display);color:var(--c)}
+.verdict span{font-size:13px;color:var(--muted)}
+.dl{display:grid;gap:6px}
+.dl-row{display:grid;grid-template-columns:150px minmax(0,1.5fr) 120px minmax(0,1.4fr);gap:14px;align-items:start;padding:9px 14px;border-radius:12px;background:rgba(15,31,66,.55);border:1px solid var(--line);font-size:13px;line-height:1.45}
+.dl-row.fmt{grid-template-columns:150px minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr)}
+.dl-row .en{font:600 12.5px var(--mono);color:var(--text);overflow-wrap:anywhere}
+.dl-row .how{color:var(--text)}
+.dl-row .why{color:var(--muted)}
+.dl-row .alt{color:var(--subtle);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--rose) 70%,transparent)}
+.dl-head{background:none;border:none;font:600 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--subtle);padding-block:0 2px}
+@media (max-width:900px){.dl-row,.dl-row.fmt{grid-template-columns:minmax(0,1fr);gap:4px}.dl-head{display:none}}
+.upd{display:grid;gap:8px;padding:14px 16px;align-content:start;border-left:3px solid var(--c)}
+.upd .nm{font:600 15px/1.3 var(--display)}
+.upd .sql{font:500 11.5px/1.55 var(--mono);color:var(--text);background:rgba(7,16,36,.7);border:1px solid var(--line);border-radius:8px;padding:7px 9px;overflow-wrap:anywhere}
+.upd .sql em{font-style:normal;color:var(--c)}
+.upd p{margin:0;font-size:13px;color:var(--muted)}
+.upd p b{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--c);margin-right:5px}
+.sz{display:grid;gap:14px;margin-top:8px}
+.sz-row{display:grid;grid-template-columns:170px minmax(0,1fr) 80px;gap:12px;align-items:center;font-size:13px}
+@media (max-width:560px){.sz-row{grid-template-columns:minmax(0,1fr) 70px}.sz-row .sz-track{grid-column:1 / -1;grid-row:2}}
+.sz-track{height:14px;border-radius:7px;background:rgba(7,16,36,.7);border:1px solid var(--line);position:relative}
+.sz-fill{position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:7px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 40%,transparent),var(--c));transform-origin:left;box-shadow:0 0 12px color-mix(in srgb,var(--c) 50%,transparent)}
+.slide.active .sz-fill{animation:grow 1.2s var(--ease) both;animation-delay:calc(var(--i) * 140ms + 500ms)}
+.sz-limit{position:absolute;top:-7px;bottom:-7px;left:var(--x);border-left:2px dashed var(--rose)}
+.sz-limit span{position:absolute;top:-19px;left:5px;font:500 10.5px var(--mono);color:var(--rose);white-space:nowrap}
+.sz-val{font:600 13px var(--mono);font-variant-numeric:tabular-nums;text-align:right;color:var(--c)}
+.sz-gap{height:1px;background:var(--line);margin:2px 0}
+
+/* ---------- running it ---------- */
+.term{background:#050b1a;border:1px solid var(--line-strong);border-radius:14px;overflow:hidden;min-width:0;display:flex;flex-direction:column}
+.term .tbar{display:flex;align-items:center;gap:6px;padding:9px 12px;border-bottom:1px solid var(--line);font:500 11px var(--mono);color:var(--muted)}
+.term .tbar i{width:9px;height:9px;border-radius:50%;background:var(--line-strong)}
+.term .tbar i:first-child{background:var(--c)}
+.term .tbar span{margin-left:6px}
+.term pre{margin:0;padding:12px 14px;font:500 12px/1.8 var(--mono);color:var(--text);overflow-x:auto;white-space:pre;flex:1}
+.term .ln{display:block}
+.term .p{color:var(--c)}
+.term .cm{color:var(--subtle)}
+.term .out{color:var(--teal)}
+.term .cur{display:inline-block;width:7px;height:14px;vertical-align:-2px;background:var(--c);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.slide.active .term .ln{animation:type .45s var(--ease) both;animation-delay:calc(var(--i,0) * 75ms + var(--j,0) * 130ms + 450ms)}
+.kv{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:7px;font-size:13px;color:var(--muted)}
+.kv li{display:grid;gap:1px;min-width:0}
+.kv li b{font:500 12px var(--mono);color:var(--text);overflow-wrap:anywhere}
+.steps{position:relative;display:grid;gap:8px;padding-left:34px}
+.steps::before{content:"";position:absolute;left:12px;top:10px;bottom:10px;width:2px;background:linear-gradient(180deg,var(--sky),var(--accent),var(--teal));transform-origin:top}
+.slide.active .steps::before{animation:grow-y 1.8s var(--ease) .4s both}
+@keyframes grow-y{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.step{position:relative;padding:9px 12px;font-size:13px;color:var(--muted);line-height:1.45}
+.step::before{content:attr(data-n);position:absolute;left:-34px;top:8px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 11px var(--mono);background:var(--ink);border:2px solid var(--c,var(--sky));color:var(--c,var(--sky))}
+.step b{color:var(--text);font-weight:600}
+.step code{font-size:11.5px;overflow-wrap:anywhere}
+
+/* ---------- upload lifecycle ---------- */
+.life{display:grid;grid-template-columns:minmax(0,1fr) 56px minmax(0,1.25fr) 56px minmax(0,1fr);align-items:stretch}
+.stage{padding:14px 16px;display:grid;gap:5px;align-content:start;border-top:2px solid var(--c)}
+.stage b{font:600 15px/1.3 var(--display)}
+.stage span{font-size:12.5px;color:var(--muted);line-height:1.45}
+.stage code{font-size:11.5px}
+.larrow{align-self:center;height:2px;margin:0 8px;position:relative;background:linear-gradient(90deg,var(--c1),var(--c2))}
+.larrow::before{content:"";position:absolute;right:-2px;top:-4px;border:5px solid transparent;border-left:8px solid var(--c2);border-right:0}
+.larrow::after{content:"";position:absolute;top:-4px;left:0;width:10px;height:10px;border-radius:50%;background:#fff;box-shadow:0 0 12px var(--c2);opacity:0}
+.slide.active .larrow::after{animation:travel-r 2.4s ease-in-out infinite;animation-delay:var(--dl,1s)}
+.larrow small{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font:500 10px var(--mono);color:var(--subtle);white-space:nowrap}
+@media (max-width:860px){.life{grid-template-columns:minmax(0,1fr)}.larrow{height:26px;width:2px;justify-self:center;margin:4px 0;background:linear-gradient(180deg,var(--c1),var(--c2))}.larrow::before{right:-4px;top:auto;bottom:-2px;border:5px solid transparent;border-top:8px solid var(--c2);border-bottom:0}.larrow::after,.larrow small{display:none}}
+.exit{padding:13px 15px;display:grid;gap:5px;align-content:start;border-left:3px solid var(--c)}
+.exit .when{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--c)}
+.exit b{font:600 14px/1.3 var(--display)}
+.exit p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.45}
+.answer{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center;padding:16px 20px;border-color:color-mix(in srgb,var(--amber) 50%,transparent)}
+.answer .big-h{font:800 clamp(34px,4vw,48px)/1 var(--display);color:var(--amber);white-space:nowrap}
+.answer p{margin:0;font-size:14px;color:var(--muted)}
+.answer p b{color:var(--text)}
+
+/* ---------- tokens ---------- */
+.jwt{font:500 12.5px/1.7 var(--mono);word-break:break-all;padding:12px 14px;background:#050b1a;border-radius:12px;border:1px solid var(--line-strong);margin:0}
+.jwt .h{color:var(--rose)} .jwt .pl{color:var(--violet)} .jwt .sg{color:var(--sky)} .jwt .dt{color:var(--text);font-weight:700}
+.jwt-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:12px;color:var(--muted)}
+.jwt-legend span{display:inline-flex;align-items:center;gap:6px}
+.jwt-legend i{width:9px;height:9px;border-radius:3px;background:var(--c)}
+.term .k{color:var(--violet)} .term .s{color:var(--teal)} .term .nmb{color:var(--amber)}
+.ends{display:grid;gap:8px}
+.end{display:grid;grid-template-columns:34px minmax(0,1fr);gap:4px 12px;padding:11px 14px;align-items:start}
+.end .ic{grid-row:span 2;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font:700 13px var(--mono);color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);border:1px solid color-mix(in srgb,var(--c) 50%,transparent)}
+.end b{font:600 14px/1.3 var(--display)}
+.end span{font-size:12.5px;color:var(--muted);line-height:1.45}
+
+/* ---------- stock scale ---------- */
+.scale{position:relative;height:30px;margin:34px 0 34px;border-radius:8px;background:rgba(7,16,36,.7);border:1px solid var(--line)}
+.scale .z{position:absolute;top:0;bottom:0;left:var(--l);width:var(--w);background:color-mix(in srgb,var(--c) 70%,transparent);transform-origin:left}
+.scale .z:first-child{border-radius:7px 0 0 7px}.scale .z:last-of-type{border-radius:0 7px 7px 0}
+.slide.active .scale .z{animation:grow .8s var(--ease) both;animation-delay:calc(var(--n) * 220ms + 500ms)}
+.scale .zl{position:absolute;top:-22px;left:var(--l);width:var(--w);text-align:center;font:600 11px var(--mono);color:var(--c);white-space:nowrap}
+.scale .tick{position:absolute;bottom:-20px;left:var(--l);transform:translateX(-50%);font:500 10.5px var(--mono);color:var(--subtle)}
+
+/* ---------- spec-driven ---------- */
+.loop{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;padding-top:26px}
+.loop .track{position:absolute;left:6%;right:6%;top:8px;height:2px;background:linear-gradient(90deg,var(--sky),var(--violet),var(--accent),var(--teal),var(--amber))}
+.loop .track::after{content:"";position:absolute;top:-5px;left:0;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 0 16px var(--violet),0 0 4px #fff}
+.slide.active .loop .track::after{animation:req 4.2s ease-in-out 1s infinite}
+.lstep{display:grid;gap:5px;padding:13px 14px;align-content:start;border-top:2px solid var(--c)}
+.lstep .file{font:600 11.5px var(--mono);color:var(--c)}
+.lstep b{font:600 15px/1.25 var(--display)}
+.lstep span{font-size:12.5px;color:var(--muted);line-height:1.45}
+.loop-back{position:relative;height:22px;margin:8px 6% 0;border:1px dashed var(--line-strong);border-top:none;border-radius:0 0 16px 16px}
+.loop-back span{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);padding:0 10px;background:var(--ink);font:500 11.5px var(--mono);color:var(--amber);white-space:nowrap}
+@media (max-width:1000px){.loop{grid-template-columns:repeat(2,minmax(0,1fr))}.loop .track,.loop-back{display:none}}
+@media (max-width:520px){.loop{grid-template-columns:minmax(0,1fr)}}
+.smap{grid-template-columns:repeat(2,minmax(0,1fr))}
+.smap button{grid-template-columns:38px minmax(0,1fr)}
+@media (max-width:640px){.smap{grid-template-columns:minmax(0,1fr)}}
+
+/* ---------- chrome ---------- */
+.progress{position:fixed;top:0;left:0;right:0;z-index:5;padding-top:env(safe-area-inset-top,0px);pointer-events:none}
+.progress div{height:3px;background:linear-gradient(90deg,var(--sky),var(--accent));width:0;transition:width .6s var(--ease);box-shadow:0 0 12px var(--accent)}
+.bar-nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;align-items:center;gap:12px;
+  padding-top:12px;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 14px);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  background:linear-gradient(0deg,rgba(7,16,36,.95) 40%,rgba(7,16,36,0))}
+.bar-nav .brand{font:700 14px var(--display);letter-spacing:-.01em;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.bar-nav .brand i{width:9px;height:9px;border-radius:3px;background:var(--accent);box-shadow:0 0 10px var(--accent)}
+.bar-nav .chap{font:500 12px var(--mono);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.bar-nav .count{font:500 12.5px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.nav-btn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line-strong);background:rgba(15,31,66,.8);cursor:pointer;display:grid;place-items:center;font-size:16px;transition:background .2s,border-color .2s;flex:none}
+.nav-btn:hover{background:var(--panel-2);border-color:var(--sky)}
+.nav-btn:disabled{opacity:.35;cursor:default}
+@media (max-width:560px){.bar-nav .brand span,.bar-nav .chap{display:none}.bar-nav{justify-content:space-between}}
+.menu{position:fixed;inset:0;z-index:10;background:rgba(5,11,26,.92);backdrop-filter:blur(10px);overflow-y:auto;
+  padding-block:calc(env(safe-area-inset-top,0px) + 40px) calc(env(safe-area-inset-bottom,0px) + 40px);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.menu .inner{max-width:1100px;margin:0 auto}
+.menu .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;gap:12px}
+.menu-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media (max-width:900px){.menu-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.menu-list{grid-template-columns:minmax(0,1fr)}}
+.menu-list button{display:grid;grid-template-columns:34px minmax(0,1fr);gap:2px 10px;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(15,31,66,.6);cursor:pointer}
+.menu-list button:hover,.menu-list button.cur{border-color:var(--sky);background:var(--panel-2)}
+.menu-list .no{grid-row:span 2;font:600 13px var(--mono);color:var(--sky);align-self:center}
+.menu-list .tt{font-size:13.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu-list .cc{font:500 11px var(--mono);color:var(--subtle)}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .seq-arrow .dot,.packet{display:none}
+}
+</style>
+
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="glow" aria-hidden="true"></div>
+<div class="progress" aria-hidden="true"><div id="prog"></div></div>
+
+<main class="deck" id="deck">
+
+<!-- ============ 1. TITLE ============ -->
+<section class="slide" id="title" data-title="Atelier" data-chapter="Introduction">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="eyebrow r">Project walkthrough · .NET 10 + React 19</p>
+      <h1 class="hero-title" aria-label="Atelier."><span class="ch" style="--i:0">A</span><span class="ch" style="--i:1">t</span><span class="ch" style="--i:2">e</span><span class="ch" style="--i:3">l</span><span class="ch" style="--i:4">i</span><span class="ch" style="--i:5">e</span><span class="ch" style="--i:6">r</span><span class="ch dot" style="--i:7">.</span></h1>
+      <p class="hero-sub r">An online store priced in Egyptian pounds. An ASP.NET Core Web API serves a React storefront for shoppers and a dashboard for the staff who run the shop.</p>
+      <div class="row r">
+        <span class="chip" style="--c:var(--sky)"><i></i>Customers shop</span>
+        <span class="chip" style="--c:var(--accent)"><i></i>Admins run the store</span>
+        <span class="chip" style="--c:var(--violet)"><i></i>Editors manage catalog &amp; orders</span>
+      </div>
+      <div class="hint r"><span><kbd>→</kbd> <kbd>Space</kbd> next</span><span><kbd>←</kbd> back</span><span><kbd>M</kbd> all slides</span><span><kbd>R</kbd> replay a flow</span><span><kbd>F</kbd> full screen</span></div>
+    </div>
+    <div class="orbit pop" aria-hidden="true">
+      <div class="ring" style="--inset:0%;--t:60s"><span style="--c:var(--sky)">React 19 · Vite</span><span class="b" style="--c:var(--rose)">MailKit · Mailpit</span></div>
+      <div class="ring" style="--inset:12%;--t:44s"><span style="--c:var(--teal)">EF Core · SQLite</span><span class="b" style="--c:var(--violet)">Identity · JWT</span></div>
+      <div class="ring" style="--inset:24%;--t:32s"><span style="--c:var(--amber)">Background workers</span></div>
+      <div class="core">ASP.NET Core<small>Web API</small></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2. AGENDA ============ -->
+<section class="slide" id="agenda" data-title="What we'll cover" data-chapter="Introduction">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Agenda</p><h2 class="title r">What we’ll cover</h2></div>
+    <div class="agenda">
+      <button class="panel ag r" data-go="overview" style="--c:var(--sky)"><span class="n">1</span><h3>The stack</h3><ul><li>Project at a glance</li><li>Architecture</li><li>Tools and why</li><li>Request pipeline</li><li>Folder structure</li><li>Spec-driven development with AI</li></ul></button>
+      <button class="panel ag r" data-go="database" style="--c:var(--teal)"><span class="n">2</span><h3>The data</h3><ul><li>Entities and relations</li><li>Rules the database enforces</li><li>Hard vs soft delete</li><li>How updates are written</li><li>Why each storage format</li><li>Migration history</li></ul></button>
+      <button class="panel ag r" data-go="features" style="--c:var(--accent)"><span class="n">3</span><h3>Features</h3><ul><li>All ten features on one page</li><li>Each: tools, flow, files, tables, background work, frontend link</li></ul></button>
+      <button class="panel ag r" data-go="background" style="--c:var(--amber)"><span class="n">4</span><h3>Background work</h3><ul><li>Hosted services</li><li>Cleanup jobs</li><li>Start-up seeding</li></ul></button>
+      <button class="panel ag r" data-go="testing" style="--c:var(--violet)"><span class="n">5</span><h3>Quality &amp; running it</h3><ul><li>174 automated tests</li><li>Running the application</li><li>Migrations: when and how</li><li>Design principles</li></ul></button>
+    </div>
+    <div class="feat-links r" id="featLinks"></div>
+  </div>
+</section>
+
+<!-- ============ 3. OVERVIEW ============ -->
+<section class="slide" id="overview" data-title="The project at a glance" data-chapter="The stack">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">The project at a glance</p><h2 class="title r">Three kinds of account, one API</h2></div>
+    <div class="grid g3">
+      <div class="panel role r" style="--c:var(--sky)"><div class="who"><span class="badge">C</span><h3>Customers</h3></div>
+        <ul><li>Browse, search, filter by price, stock and offers</li><li>Cart without an account, merged at sign-in</li><li>Cash on delivery or mock card payment</li><li>Track, cancel and retry payment on orders</li><li>Welcome, confirmation, out-for-delivery and cancellation emails</li></ul></div>
+      <div class="panel role r" style="--c:var(--accent)"><div class="who"><span class="badge">A</span><h3>Admins</h3></div>
+        <ul><li>Overview: revenue, orders by status, low stock</li><li>Products, offers, stock, images, categories</li><li>Move orders through delivery statuses</li><li>Invite staff, change roles, deactivate accounts</li><li>Never see the storefront</li></ul></div>
+      <div class="panel role r" style="--c:var(--violet)"><div class="who"><span class="badge">E</span><h3>Editors</h3></div>
+        <ul><li>Overview: orders and catalog health</li><li>Products, images and categories</li><li>Move orders through delivery statuses</li><li>No revenue, customers or users</li><li>Invited by an admin with a one-time link</li></ul></div>
+    </div>
+    <div class="stats">
+      <div class="panel stat r"><b data-count="9">9</b><span>feature folders</span></div>
+      <div class="panel stat r"><b data-count="12">12</b><span>shop tables + Identity</span></div>
+      <div class="panel stat r"><b data-count="10">10</b><span>EF Core migrations</span></div>
+      <div class="panel stat r"><b data-count="174">174</b><span>automated tests</span></div>
+      <div class="panel stat r"><b data-count="5">5</b><span>email types</span></div>
+      <div class="panel stat r"><b data-count="2">2</b><span>background workers</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4. ARCHITECTURE ============ -->
+<section class="slide" id="architecture" data-title="Architecture" data-chapter="The stack">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Architecture</p><h2 class="title r">A React app talking JSON to one ASP.NET Core API</h2>
+      <p class="lead r">The browser never touches the database. Every rule, price and status lives behind the API; background workers handle what must not slow a request down.</p></div>
+    <div class="panel scroll-x r" style="padding:10px">
+      <div class="arch-wrap">
+      <svg class="diagram" viewBox="0 0 1200 540" role="img" aria-label="Architecture: React SPA calls the ASP.NET Core API, which uses SQLite, file storage, a payment gateway and an SMTP server">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8cc8f0"/></marker>
+          <marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f2b84f"/></marker>
+        </defs>
+        <!-- links -->
+        <path id="p-req" class="flow draw" style="--i:1;stroke:#8cc8f0" pathLength="1" d="M290 225 C 350 225, 360 146, 425 146" marker-end="url(#ah)"/>
+        <path id="p-res" class="flow" style="stroke:#6687ff;stroke-dasharray:6 6;opacity:.8" d="M425 168 C 360 168, 352 310, 290 310" marker-end="url(#ah)"/>
+        <path id="p-db" class="flow draw" style="--i:3;stroke:#4fd1b5" pathLength="1" d="M795 350 C 870 350, 860 95, 930 95" marker-end="url(#ah)"/>
+        <path id="p-file" class="flow draw" style="--i:4;stroke:#8cc8f0" pathLength="1" d="M795 272 C 860 272, 860 215, 930 215" marker-end="url(#ah)"/>
+        <path id="p-pay" class="flow draw" style="--i:5;stroke:#f2788a" pathLength="1" d="M795 290 C 860 290, 860 320, 930 320" marker-end="url(#ah)"/>
+        <path id="p-smtp" class="flow draw" style="--i:6;stroke:#f2b84f" pathLength="1" d="M795 458 L 930 465" marker-end="url(#ah2)"/>
+        <path class="flow draw" style="--i:7;stroke:#f2b84f" pathLength="1" d="M520 420 L 520 380" marker-end="url(#ah2)"/>
+        <text class="t-small" x="300" y="200">JSON · Bearer JWT · cart cookie</text>
+        <text class="t-small" x="300" y="338">JSON · ProblemDetails errors</text>
+        <text class="t-small" x="530" y="404">reads outbox · old carts</text>
+
+        <!-- browser -->
+        <g class="node" style="--i:0">
+          <rect class="box" x="20" y="120" width="270" height="310" rx="16"/>
+          <text class="t-title" x="40" y="158">React 19 SPA</text>
+          <text class="t-sub" x="40" y="180">Vite · localhost:5173</text>
+          <rect class="inner" x="40" y="200" width="230" height="44" rx="10"/><text class="t-row" x="56" y="227">pages/ · components/</text>
+          <rect class="inner" x="40" y="254" width="230" height="44" rx="10"/><text class="t-row" x="56" y="281">store.jsx · session + cart</text>
+          <rect class="inner" x="40" y="308" width="230" height="44" rx="10"/><text class="t-row" x="56" y="335">api.js · fetch wrapper</text>
+          <rect class="inner" x="40" y="362" width="230" height="44" rx="10"/><text class="t-row" x="56" y="389">router.jsx · History API</text>
+        </g>
+        <!-- api -->
+        <g class="node" style="--i:1">
+          <rect class="box" x="400" y="30" width="420" height="490" rx="18" style="stroke:#6687ff"/>
+          <text class="t-title" x="425" y="66">ASP.NET Core Web API</text>
+          <text class="t-sub" x="425" y="88">.NET 10 · localhost:5249</text>
+          <rect class="inner" x="425" y="120" width="370" height="54" rx="10"/><text class="t-row" x="442" y="143" style="font-weight:600">Middleware pipeline</text><text class="t-small" x="442" y="162">errors · CORS · JWT authentication · roles</text>
+          <rect class="inner" x="425" y="188" width="370" height="54" rx="10"/><text class="t-row" x="442" y="211" style="font-weight:600">Controllers</text><text class="t-small" x="442" y="230">HTTP only · [Authorize(Roles = ...)]</text>
+          <rect class="inner" x="425" y="256" width="370" height="54" rx="10"/><text class="t-row" x="442" y="279" style="font-weight:600">Services · Features/*</text><text class="t-small" x="442" y="298">every business rule lives here</text>
+          <rect class="inner" x="425" y="324" width="370" height="54" rx="10"/><text class="t-row" x="442" y="347" style="font-weight:600">ECommerceDbContext</text><text class="t-small" x="442" y="366">EF Core · unit of work + repositories</text>
+          <rect class="inner" x="425" y="420" width="370" height="76" rx="10" style="stroke:#f2b84f"/><text class="t-row" x="442" y="446" style="font-weight:600;fill:#f2b84f">Hosted services (background)</text><text class="t-small" x="442" y="466">EmailOutboxWorker · every 10 s</text><text class="t-small" x="442" y="484">MaintenanceWorker · every 60 min</text>
+          <text class="t-small" x="606" y="185" style="fill:#8cc8f0">↓</text><text class="t-small" x="606" y="253" style="fill:#8cc8f0">↓</text><text class="t-small" x="606" y="321" style="fill:#8cc8f0">↓</text>
+        </g>
+        <!-- right side -->
+        <g class="node" style="--i:2"><rect class="box" x="930" y="40" width="250" height="110" rx="14" style="stroke:#4fd1b5"/><text class="t-title" x="950" y="80" style="fill:#4fd1b5">SQLite</text><text class="t-sub" x="950" y="102">ecommerce.db</text><text class="t-sub" x="950" y="122">shop tables + Identity tables</text></g>
+        <g class="node" style="--i:3"><rect class="box" x="930" y="175" width="250" height="80" rx="14"/><text class="t-row" x="950" y="207" style="font-weight:600">File storage</text><text class="t-sub" x="950" y="228">uploads/temp · uploads/products</text></g>
+        <g class="node" style="--i:4"><rect class="box" x="930" y="280" width="250" height="80" rx="14" style="stroke:#f2788a"/><text class="t-row" x="950" y="312" style="font-weight:600">Payment gateway</text><text class="t-sub" x="950" y="333">IPaymentGateway → Mock</text></g>
+        <g class="node" style="--i:5"><rect class="box" x="930" y="420" width="250" height="90" rx="14" style="stroke:#f2b84f"/><text class="t-row" x="950" y="453" style="font-weight:600">SMTP · Mailpit</text><text class="t-sub" x="950" y="474">:1025 send · :8025 web inbox</text></g>
+
+        <circle class="packet" r="5" fill="#ffffff" style="color:#8cc8f0"><animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#p-req"/></animateMotion></circle>
+        <circle class="packet" r="4" fill="#6687ff" style="color:#6687ff"><animateMotion dur="2.6s" begin="1.3s" repeatCount="indefinite"><mpath href="#p-res"/></animateMotion></circle>
+        <circle class="packet" r="4" fill="#4fd1b5" style="color:#4fd1b5"><animateMotion dur="3s" repeatCount="indefinite"><mpath href="#p-db"/></animateMotion></circle>
+        <circle class="packet" r="4" fill="#f2b84f" style="color:#f2b84f"><animateMotion dur="2.2s" repeatCount="indefinite"><mpath href="#p-smtp"/></animateMotion></circle>
+      </svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 5. TOOLS BACKEND ============ -->
+<section class="slide" id="tools-backend" data-title="Backend tools" data-chapter="The stack">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Tools · backend</p><h2 class="title r">What the API is built with, and why</h2></div>
+    <div class="grid g5" id="toolsBackend"></div>
+  </div>
+</section>
+
+<!-- ============ 6. TOOLS FRONTEND ============ -->
+<section class="slide" id="tools-frontend" data-title="Frontend & dev tools" data-chapter="The stack">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Tools · frontend and development</p><h2 class="title r">A small React app with almost no dependencies</h2>
+      <p class="lead r">The only runtime packages are <code>react</code> and <code>react-dom</code>. Routing, state and data loading are a few dozen lines each, written for this app.</p></div>
+    <div class="grid g4" id="toolsFrontend"></div>
+  </div>
+</section>
+
+<!-- ============ 7. PIPELINE ============ -->
+<section class="slide" id="pipeline" data-title="Request pipeline & errors" data-chapter="The stack">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">How a request travels · Program.cs</p><h2 class="title r">Every request passes the same middleware, in this order</h2></div>
+    <div class="pipe">
+      <span class="track" aria-hidden="true"></span>
+      <div class="panel mw r" style="--c:var(--rose)"><span class="mono">UseExceptionHandler</span><b>Errors</b><span>exceptions become ProblemDetails</span></div>
+      <div class="panel mw r" style="--c:var(--rose)"><span class="mono">UseStatusCodePages</span><b>Bare codes</b><span>401 / 404 also get a body</span></div>
+      <div class="panel mw r" style="--c:var(--subtle)"><span class="mono">Swagger UI</span><b>API docs</b><span>Development only</span></div>
+      <div class="panel mw r" style="--c:var(--sky)"><span class="mono">UseProductImages</span><b>Static files</b><span>only uploads/products is public</span></div>
+      <div class="panel mw r" style="--c:var(--sky)"><span class="mono">UseCors</span><b>CORS</b><span>listed origins, with credentials</span></div>
+      <div class="panel mw r" style="--c:var(--violet)"><span class="mono">UseAuthentication</span><b>Who is calling</b><span>JWT + security stamp check</span></div>
+      <div class="panel mw r" style="--c:var(--violet)"><span class="mono">UseAuthorization</span><b>May they?</b><span>[Authorize(Roles = ...)]</span></div>
+      <div class="panel mw r" style="--c:var(--accent)"><span class="mono">MapControllers</span><b>Controller</b><span>[ApiController] validates the body</span></div>
+    </div>
+    <p class="side-title r" style="margin-top:26px">Services throw, ApiExceptionHandler picks the status code</p>
+    <div class="grid g3">
+      <div class="panel err r" style="--c:var(--amber)"><span class="code">400</span><span class="ex">RequestValidationException</span><span class="eg">field errors, e.g. “Choose a delivery country.”</span></div>
+      <div class="panel err r" style="--c:var(--violet)"><span class="code">401</span><span class="ex">UnauthenticatedException</span><span class="eg">missing, expired or revoked token</span></div>
+      <div class="panel err r" style="--c:var(--violet)"><span class="code">403</span><span class="ex">ForbiddenException</span><span class="eg">locked or deactivated account; staff using a cart</span></div>
+      <div class="panel err r" style="--c:var(--sky)"><span class="code">404</span><span class="ex">NotFoundException</span><span class="eg">also for another customer’s order</span></div>
+      <div class="panel err r" style="--c:var(--rose)"><span class="code">409</span><span class="ex">BusinessRuleException</span><span class="eg">out of stock, already paid, can’t cancel</span></div>
+      <div class="panel err r" style="--c:var(--subtle)"><span class="code">500</span><span class="ex">anything else</span><span class="eg">generic message, no details leaked</span></div>
+    </div>
+    <p class="note r">The frontend’s <b>api.js</b> turns ProblemDetails keys like <code>Address.FullName</code> into <code>fullName</code>, so each message lands under the right form field. All incoming JSON strings are trimmed by <b>TrimmingStringConverter</b>; passwords opt out with <b>RawStringConverter</b>.</p>
+  </div>
+</section>
+
+<!-- ============ 8. STRUCTURE ============ -->
+<section class="slide" id="structure" data-title="Folder structure" data-chapter="The stack">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Backend structure</p><h2 class="title r">Organised by feature, with thin controllers</h2>
+      <p class="lead r">Everything about the cart is in <code>Features/Carts</code>. Integrations with the outside world sit behind interfaces in <code>Infrastructure</code>, so swapping a provider is one class.</p></div>
+    <div class="grid" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px" id="structGrid">
+      <div class="panel scroll-x r"><pre class="tree" id="tree"></pre></div>
+      <div>
+        <p class="side-title r">One request, layer by layer · add to cart</p>
+        <div class="layers">
+          <div class="panel layer r" style="--c:var(--sky)"><b>Controller</b><span><code>CartController.AddItem</code> reads the body, asks who is calling, calls the service. No rules.</span></div>
+          <div class="down r">↓</div>
+          <div class="panel layer r" style="--c:var(--violet)"><b>Resolver</b><span><code>CartOwnerResolver</code> turns a token or cookie into a <code>CartOwner</code>.</span></div>
+          <div class="down r">↓</div>
+          <div class="panel layer r" style="--c:var(--accent)"><b>Service</b><span><code>CartService.AddItemAsync</code> applies stock caps and limits inside a transaction.</span></div>
+          <div class="down r">↓</div>
+          <div class="panel layer r" style="--c:var(--teal)"><b>DbContext</b><span><code>ECommerceDbContext</code> is the unit of work; each <code>DbSet</code> is the repository. No extra repository layer.</span></div>
+        </div>
+        <p class="note r">Dependency injection lifetimes: <b>Scoped</b> (one per request) for anything using the DbContext, <b>Singleton</b> for stateless helpers such as the email renderer, cookie helper and payment gateway.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SPEC-DRIVEN ============ -->
+<section class="slide" id="spec-driven" data-title="Spec-driven development with AI" data-chapter="The stack">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">How we build it · spec-driven development</p><h2 class="title r">Specs first, then the AI writes the code</h2>
+      <p class="lead r">Every feature starts as three Markdown files in <code>specs/</code>. The AI assistant (Claude Code) implements from them one task at a time, in the spec → plan → tasks style of GitHub’s Spec Kit.</p></div>
+    <div class="loop">
+      <span class="track" aria-hidden="true"></span>
+      <div class="panel lstep r" style="--c:var(--sky)"><span class="file">spec.md</span><b>1 · Specify</b><span>What and why: user stories, acceptance criteria, decisions, out of scope. No code.</span></div>
+      <div class="panel lstep r" style="--c:var(--violet)"><span class="file">plan.md</span><b>2 · Plan</b><span>How: backend files, data model, API contract, frontend pages, risks.</span></div>
+      <div class="panel lstep r" style="--c:var(--accent)"><span class="file">tasks.md</span><b>3 · Tasks</b><span>A checklist of small steps that can each be built and reviewed alone.</span></div>
+      <div class="panel lstep r" style="--c:var(--teal)"><span class="file">the code</span><b>4 · Implement with AI</b><span>Claude Code works through the tasks against the spec, not from guesses.</span></div>
+      <div class="panel lstep r" style="--c:var(--amber)"><span class="file">174 tests · lint</span><b>5 · Validate</b><span>Run the tests, tick the tasks, check the acceptance criteria.</span></div>
+    </div>
+    <div class="loop-back r" aria-hidden="true"><span>↺ update the spec when the result differs from the plan</span></div>
+    <div class="grid" style="grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:16px;margin-top:22px" id="specGrid">
+      <div class="grid" style="gap:12px;align-content:start">
+        <div class="panel r"><span class="kicker" style="--c:var(--violet)">Why it works well with AI</span>
+          <ul class="kv"><li><b>Fixed decisions</b>The spec records choices such as “EGP only” or “the server prices everything”, so the AI follows them instead of inventing its own.</li><li><b>Small, reviewable steps</b>One task per change keeps each diff easy to read and test.</li><li><b>A definition of done</b>Acceptance criteria say exactly what the tests must prove.</li><li><b>A review gate</b>No feature starts until its spec, plan and tasks are reviewed, and the previous feature works.</li></ul></div>
+        <p class="note r" style="margin-top:0"><b>As-built specs:</b> 004–013 were written on 26 Nov 2026 from the code, so they match what runs today. 014 was specified with its change and revised 001, 004, 006, 007 and 012. Unticked tasks there are real known gaps, such as missing frontend tests. The Spec Kit CLI (<code>specify</code>) isn’t installed; the files follow its structure.</p>
+      </div>
+      <div class="panel r" style="padding:12px 14px">
+        <p class="side-title">The specs folder · click to open the feature</p>
+        <div class="menu-list smap">
+          <button type="button" data-go="overview"><span class="no">001</span><span class="tt">Project foundation</span><span class="cc">revised</span></button>
+          <button type="button" data-go="database"><span class="no">002</span><span class="tt">Database design</span><span class="cc">data model current</span></button>
+          <button type="button" data-go="structure"><span class="no">003</span><span class="tt">Backend foundation</span><span class="cc">InitialCreate</span></button>
+          <button type="button" data-go="auth-flow"><span class="no">004</span><span class="tt">Authentication &amp; roles</span><span class="cc">as-built</span></button>
+          <button type="button" data-go="catalog-flow"><span class="no">005</span><span class="tt">Product catalog</span><span class="cc">ProductCatalog</span></button>
+          <button type="button" data-go="admin-flow"><span class="no">006</span><span class="tt">Admin users &amp; dashboard</span><span class="cc">UserManagement</span></button>
+          <button type="button" data-go="orders-flow"><span class="no">007</span><span class="tt">Order lifecycle</span><span class="cc">OrdersDeliveryPayments</span></button>
+          <button type="button" data-go="cart-flow"><span class="no">008</span><span class="tt">Server cart</span><span class="cc">GuestCarts</span></button>
+          <button type="button" data-go="payments-flow"><span class="no">009</span><span class="tt">Checkout &amp; payments</span><span class="cc">PaymentConsistency</span></button>
+          <button type="button" data-go="checkout-flow"><span class="no">010</span><span class="tt">Delivery fees</span><span class="cc">DeliveryCountries</span></button>
+          <button type="button" data-go="images-flow"><span class="no">011</span><span class="tt">Product images</span><span class="cc">TemporaryUploads</span></button>
+          <button type="button" data-go="email-why"><span class="no">012</span><span class="tt">Email notifications</span><span class="cc">EmailOutbox</span></button>
+          <button type="button" data-go="invite-flow"><span class="no">013</span><span class="tt">Staff invitations</span><span class="cc">StaffInvitations</span></button>
+          <button type="button" data-go="orders-flow"><span class="no">014</span><span class="tt">Editor order management</span><span class="cc">no migration</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 9. DATABASE ER ============ -->
+<section class="slide" id="database" data-title="Database: entities & relations" data-chapter="The data">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Database structure · SQLite via EF Core</p><h2 class="title r">Entities and how they connect</h2>
+      <p class="lead r">Hover or tap a table to highlight its relations. One database holds the ASP.NET Identity tables and the shop tables, because <code>ECommerceDbContext</code> inherits from <code>IdentityDbContext</code>.</p></div>
+    <div class="panel scroll-x r" style="padding:10px"><div class="er-wrap" id="erHost"></div></div>
+    <div class="legend r">
+      <span><i style="--c:var(--violet)"></i>Identity &amp; users</span><span><i style="--c:var(--sky)"></i>Catalog</span><span><i style="--c:var(--teal)"></i>Cart</span><span><i style="--c:var(--accent)"></i>Orders &amp; payments</span><span><i style="--c:var(--amber)"></i>Operations</span>
+      <span><i class="ln"></i>foreign key (1 : N)</span><span><i class="ln copy"></i>value copied, no foreign key</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 10. DB RULES ============ -->
+<section class="slide" id="db-rules" data-title="Rules the database enforces" data-chapter="The data">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Database structure · constraints</p><h2 class="title r">The database itself refuses bad data</h2>
+      <p class="lead r">Code checks first and gives a friendly message; the schema is the last line of defence when two requests race.</p></div>
+    <div class="grid" style="grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px" id="rulesGrid">
+      <div class="grid g2" style="gap:12px">
+        <div class="panel rule r" style="--c:var(--teal)"><span class="nm">CK_Carts_ExactlyOneOwner</span><span class="sql">("UserId" IS NULL) &lt;&gt; ("GuestTokenHash" IS NULL)</span><p>A cart belongs to a customer or a guest, never both or neither.</p></div>
+        <div class="panel rule r" style="--c:var(--accent)"><span class="nm">IX_Payments_OrderId_Pending</span><span class="sql">UNIQUE (OrderId) WHERE PaymentStatus = 'Pending'</span><p>A second “Pay” click can’t start a parallel charge.</p></div>
+        <div class="panel rule r" style="--c:var(--accent)"><span class="nm">IX_Payments_OrderId_Succeeded</span><span class="sql">UNIQUE (OrderId) WHERE PaymentStatus = 'Succeeded'</span><p>An order can never be paid twice.</p></div>
+        <div class="panel rule r" style="--c:var(--accent)"><span class="nm">IX_Orders_UserId_CheckoutId</span><span class="sql">UNIQUE (UserId, CheckoutId) WHERE CheckoutId IS NOT NULL</span><p>Repeating a checkout returns the same order.</p></div>
+        <div class="panel rule r" style="--c:var(--sky)"><span class="nm">IX_ProductImages_ProductId_Primary</span><span class="sql">UNIQUE (ProductId) WHERE IsPrimary = 1</span><p>Exactly one main image per product.</p></div>
+        <div class="panel rule r" style="--c:var(--amber)"><span class="nm">EmailOutbox.DeduplicationKey</span><span class="sql">UNIQUE (DeduplicationKey)</span><p>A retried operation can’t queue the same email twice.</p></div>
+      </div>
+      <div class="grid" style="gap:12px;align-content:start">
+        <div class="panel r" style="padding:12px 14px">
+          <p class="side-title">Delete behaviour</p>
+          <table class="del">
+            <tr><th>Relation</th><th>On delete</th></tr>
+            <tr><td>Users → Orders</td><td><span class="pill" style="--c:var(--rose)">Restrict</span> order history is kept</td></tr>
+            <tr><td>Categories → Products</td><td><span class="pill" style="--c:var(--rose)">Restrict</span> empty a category first</td></tr>
+            <tr><td>Products → OrderItems</td><td><span class="pill" style="--c:var(--rose)">Restrict</span> ordered products stay</td></tr>
+            <tr><td>Orders → Payments</td><td><span class="pill" style="--c:var(--rose)">Restrict</span> money trail is kept</td></tr>
+            <tr><td>Carts → CartItems</td><td><span class="pill" style="--c:var(--teal)">Cascade</span></td></tr>
+            <tr><td>Products → Images, CartItems</td><td><span class="pill" style="--c:var(--teal)">Cascade</span></td></tr>
+            <tr><td>Orders → StatusHistory</td><td><span class="pill" style="--c:var(--teal)">Cascade</span></td></tr>
+          </table>
+        </div>
+        <div class="panel r" style="padding:12px 14px">
+          <p class="side-title">Working around SQLite</p>
+          <table class="del">
+            <tr><td>FinalPrice</td><td>stored as INTEGER piastres (×100): decimals are TEXT and can’t be sorted</td></tr>
+            <tr><td>DateTimeOffset</td><td>stored as a 64-bit number where cleanup jobs compare it in SQL</td></tr>
+            <tr><td>Enums</td><td>stored as text: a new value never changes old rows</td></tr>
+            <tr><td>Category.Name</td><td>NOCASE collation: “Bags” and “bags” are one name</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ DELETES ============ -->
+<section class="slide" id="deletes" data-title="Hard or soft delete?" data-chapter="The data">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Database structure · deleting data</p><h2 class="title r">Hard delete or soft delete? It depends on history</h2>
+      <p class="lead r">There is no global <code>IsDeleted</code> flag. A flag like that must be filtered out of every query and gets in the way of unique indexes. Instead, each table follows one rule: anything that records money or history is never removed, and everything else is removed for real.</p></div>
+    <div class="verdicts">
+      <div class="panel verdict r" style="--c:var(--accent)"><b>Never deleted</b><span>Orders, payments, status history, sent emails. They change <em>status</em> instead.</span></div>
+      <div class="panel verdict r" style="--c:var(--amber)"><b>Soft: deactivate or hide</b><span>Users (<code>IsActive</code>) and ordered products (<code>IsActive</code>). Reversible.</span></div>
+      <div class="panel verdict r" style="--c:var(--rose)"><b>Hard delete</b><span>Carts, uploads, images, empty categories, products never ordered.</span></div>
+    </div>
+    <div class="dl">
+      <div class="dl-row dl-head r"><span>Table</span><span>What “delete” does</span><span>Type</span><span>Why</span></div>
+      <div class="dl-row r"><span class="en">Orders</span><span class="how">Cancelling sets <code>Cancelled</code>, adds a history row, returns held stock and refunds a card.</span><span><span class="pill" style="--c:var(--accent)">Status</span></span><span class="why">A financial record: customers, admins and revenue figures must still see it.</span></div>
+      <div class="dl-row r"><span class="en">Payments</span><span class="how">Failed, Refunded and Cancelled are statuses; rows stay.</span><span><span class="pill" style="--c:var(--accent)">Status</span></span><span class="why">The money trail stays complete. Orders → Payments is <code>Restrict</code>.</span></div>
+      <div class="dl-row r"><span class="en">Users</span><span class="how"><code>IsActive = false</code> + a new security stamp. An admin can reactivate.</span><span><span class="pill" style="--c:var(--amber)">Soft</span></span><span class="why">Orders point to users. The new stamp signs them out everywhere at once. Nobody can deactivate themselves or the last active admin.</span></div>
+      <div class="dl-row r"><span class="en">Products</span><span class="how">Never ordered: removed, with its images and cart lines (cascade); files go after the commit. Ordered: refused with a 409 asking to set it inactive.</span><span><span class="pill" style="--c:var(--rose)">Hard</span> <span class="pill" style="--c:var(--amber)">or hide</span></span><span class="why"><code>OrderItems</code> reference products (<code>Restrict</code>). Hiding keeps old orders intact; an unordered product leaves nothing worth keeping.</span></div>
+      <div class="dl-row r"><span class="en">Categories</span><span class="how">Removed only when empty; otherwise “still has 3 products, move them first”.</span><span><span class="pill" style="--c:var(--rose)">Hard</span></span><span class="why"><code>Restrict</code> foreign key; the service checks first to give a clear message.</span></div>
+      <div class="dl-row r"><span class="en">ProductImages</span><span class="how">Row removed in a transaction and the next image becomes main; then the file is deleted.</span><span><span class="pill" style="--c:var(--rose)">Hard</span></span><span class="why">No history value. Deleting the file only after the commit means a row never points at a missing file.</span></div>
+      <div class="dl-row r"><span class="en">Carts · CartItems</span><span class="how">Lines removed directly (<code>ExecuteDelete</code>); guest carts idle for 30 days removed by the cleanup job.</span><span><span class="pill" style="--c:var(--rose)">Hard</span></span><span class="why">Temporary shopping state. Once ordered or abandoned, nobody needs it.</span></div>
+      <div class="dl-row r"><span class="en">TemporaryUploads</span><span class="how">By the uploader, or after 24 h by the cleanup job: rows first, then files.</span><span><span class="pill" style="--c:var(--rose)">Hard</span></span><span class="why">Files for products never created. Keeping them would only fill the disk.</span></div>
+      <div class="dl-row r"><span class="en">EmailOutbox · StatusHistory</span><span class="how">Kept. Emails stay Sent or Failed with the last error; history only grows.</span><span><span class="pill" style="--c:var(--sky)">Kept</span></span><span class="why">They are the log of what happened and what the customer was told.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ UPDATES ============ -->
+<section class="slide" id="updates" data-title="How updates are written" data-chapter="The data">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Database structure · updating data</p><h2 class="title r">Four ways to update, each picked for a reason</h2>
+      <p class="lead r">Plain edits load the row, change it and save. Where two requests could race, the update is a single SQL statement with a condition. Sensitive changes get their own endpoint.</p></div>
+    <div class="grid g3">
+      <div class="panel upd r" style="--c:var(--sky)"><span class="nm">PUT replaces the whole record</span>
+        <div class="sql">PUT /api/admin/products/{id}<br>PUT /api/admin/categories/{id}<br>PUT /api/admin/users/{id}</div>
+        <p><b>How</b>The form sends every field; the service validates, trims, and calls <code>Product.SetPricing()</code>, which recalculates FinalPrice.</p>
+        <p><b>Why</b>Simple and repeatable: sending the same PUT twice gives the same result. The edit form always has the full record.</p></div>
+      <div class="panel upd r" style="--c:var(--violet)"><span class="nm">Own endpoint for sensitive changes</span>
+        <div class="sql">PUT …/users/{id}/<em>role</em> · …/users/{id}/<em>status</em><br>PUT …/images/{id}/<em>primary</em><br>PUT /api/admin/orders/{id}/<em>status</em></div>
+        <p><b>How</b>Each has its own request type, rules and side effects.</p>
+        <p><b>Why</b>A role can’t be changed by slipping a field into a details update (over-posting), and each rule lives in one place.</p></div>
+      <div class="panel upd r" style="--c:var(--teal)"><span class="nm">Atomic stock update</span>
+        <div class="sql">UPDATE Products SET StockQuantity = StockQuantity - <em>@qty</em><br>WHERE Id = @id AND IsActive AND StockQuantity &gt;= <em>@qty</em></div>
+        <p><b>How</b><code>ExecuteUpdateAsync</code>; 1 row changed = stock taken, 0 = sold out.</p>
+        <p><b>Why</b>Read, then write would let two buyers take the last unit. One statement can’t be interleaved.</p></div>
+      <div class="panel upd r" style="--c:var(--accent)"><span class="nm">Conditional status change</span>
+        <div class="sql">UPDATE Orders SET OrderStatus = <em>@new</em><br>WHERE Id = @id AND OrderStatus = <em>@expected</em></div>
+        <p><b>How</b>Runs in a transaction with the stock return, refund, history row and email.</p>
+        <p><b>Why</b>If another admin moved the order first, nothing changes and the user gets a clear 409, with no lost update.</p></div>
+      <div class="panel upd r" style="--c:var(--amber)"><span class="nm">Updates that sign people out</span>
+        <div class="sql">role · active flag · password<br>→ <em>UpdateSecurityStampAsync</em></div>
+        <p><b>How</b>Identity issues a new security stamp; the old JWT fails its next check with 401.</p>
+        <p><b>Why</b>A JWT can’t be recalled; changing the stamp is how a demoted or deactivated user loses access at once.</p></div>
+      <div class="panel upd r" style="--c:var(--rose)"><span class="nm">Updates that never rewrite history</span>
+        <div class="sql">Product.Price ✎ → OrderItems.UnitPrice unchanged<br>DeliveryCountries.Fee ✎ → Orders.DeliveryFee unchanged</div>
+        <p><b>How</b>Orders store a snapshot of names, prices, fees and the address.</p>
+        <p><b>Why</b>An old order shows, and is refunded at, exactly what the customer paid.</p></div>
+    </div>
+    <p class="note r"><b>Order matters too:</b> making an image the main one clears the old main image and saves, then sets the new one and saves, in one transaction. SQLite checks the “one main image” unique index after every statement, so the other order would fail.</p>
+  </div>
+</section>
+
+<!-- ============ FORMATS ============ -->
+<section class="slide" id="formats" data-title="Why each value is stored this way" data-chapter="The data">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Database structure · storage formats</p><h2 class="title r">Why each value is stored the way it is</h2>
+      <p class="lead r">Several columns use a less obvious format. Each one fixes a real problem, mostly a SQLite limitation or a security risk.</p></div>
+    <div class="dl">
+      <div class="dl-row fmt dl-head r"><span>Value</span><span>Stored as</span><span>Not as</span><span>Why</span></div>
+      <div class="dl-row fmt r"><span class="en">Image files</span><span class="how">Files on disk; the row keeps <code>Url</code> + <code>StorageKey</code></span><span class="alt">BLOB or base64 in the table</span><span class="why">The database stays small and fast; static-file middleware serves images with HTTP caching; <code>IFileStorage</code> can move them to S3 or Azure Blob.</span></div>
+      <div class="dl-row fmt r"><span class="en">DateTimeOffset<br><small class="subtle">UpdatedAtUtc, ExpiresAtUtc, NextAttemptAtUtc</small></span><span class="how">64-bit binary number (<code>DateTimeOffsetToBinaryConverter</code>)</span><span class="alt">ISO text “2026-11-25T10:00+02:00”</span><span class="why">SQLite can’t compare DateTimeOffset text correctly in SQL. As a number, “older than the cutoff” runs in the database, on an index, for the cleanup jobs and the email worker.</span></div>
+      <div class="dl-row fmt r"><span class="en">Products.FinalPrice</span><span class="how">INTEGER piastres (EGP × 100)</span><span class="alt">decimal (TEXT in SQLite)</span><span class="why">Text sorts “1000” before “95”. Whole piastres make price filters and sorting exact and indexable.</span></div>
+      <div class="dl-row fmt r"><span class="en">Enums<br><small class="subtle">OrderStatus, PaymentStatus…</small></span><span class="how">Text, e.g. <code>"Confirmed"</code></span><span class="alt">numbers 0, 1, 2…</span><span class="why">Rows are readable, and adding a new status never changes the meaning of existing rows.</span></div>
+      <div class="dl-row fmt r"><span class="en">Guest cart token</span><span class="how">Cookie: 32 random bytes (base64url) · DB: SHA-256 hex hash</span><span class="alt">the token itself</span><span class="why">If the database leaks, the hashes can’t be turned back into working cookies.</span></div>
+      <div class="dl-row fmt r"><span class="en">Passwords</span><span class="how">Salted PBKDF2 hash from Identity</span><span class="alt">plain or reversible text</span><span class="why">Nobody, including the store, can read a password back.</span></div>
+      <div class="dl-row fmt r"><span class="en">Card number</span><span class="how">Last 4 digits only (<code>CardLast4</code>)</span><span class="alt">full number, expiry, CVC</span><span class="why">Enough to show “card ending in 4242” without holding data that would need card-industry security rules.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 11. MIGRATIONS ============ -->
+<section class="slide" id="migrations" data-title="Migration history" data-chapter="The data">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Database structure · versions</p><h2 class="title r">The schema grew in ten migrations</h2>
+      <p class="lead r">Applied by hand with <code>dotnet tool run dotnet-ef database update</code>. Several were edited so that existing rows are kept and filled in, not dropped.</p></div>
+    <div class="tline">
+      <span class="bar" aria-hidden="true"></span>
+      <div class="panel mig r" style="--c:var(--sky)"><span class="dt">3 Nov</span><b>InitialCreate</b><span>Identity, products, orders</span></div>
+      <div class="panel mig r" style="--c:var(--sky)"><span class="dt">22 Nov</span><b>ProductCatalog</b><span>categories, images, offers; moves products into “General”</span></div>
+      <div class="panel mig r" style="--c:var(--violet)"><span class="dt">22 Nov</span><b>UserManagement</b><span>IsActive, CreatedAtUtc; roles for existing users</span></div>
+      <div class="panel mig r" style="--c:var(--accent)"><span class="dt">22 Nov</span><b>OrdersDelivery­Payments</b><span>totals, payment method, status history</span></div>
+      <div class="panel mig r" style="--c:var(--teal)"><span class="dt">22 Nov</span><b>GuestCarts</b><span>Carts and CartItems</span></div>
+      <div class="panel mig r" style="--c:var(--accent)"><span class="dt">22 Nov</span><b>Payment­Consistency</b><span>Orders.PaymentStatus, CheckoutId, one-Pending index</span></div>
+      <div class="panel mig r" style="--c:var(--amber)"><span class="dt">22 Nov</span><b>Delivery­Countries</b><span>seeded fees for 6 countries</span></div>
+      <div class="panel mig r" style="--c:var(--sky)"><span class="dt">22 Nov</span><b>Temporary­Uploads</b><span>images before the product exists</span></div>
+      <div class="panel mig r" style="--c:var(--amber)"><span class="dt">22 Nov</span><b>EmailOutbox</b><span>the email queue table</span></div>
+      <div class="panel mig r" style="--c:var(--violet)"><span class="dt">24 Nov</span><b>Staff­Invitations</b><span>AspNetUsers.MustChangePassword</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FEATURES ============ -->
+<!-- ============ ALL FEATURES ============ -->
+<section class="slide" id="features" data-title="All features" data-chapter="Features">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Features</p><h2 class="title r">Ten features, each told the same way</h2>
+      <p class="lead r">Every feature has a <b>tools and flow</b> slide (each tool with why and when, plus the animated workflow) and an <b>under the hood</b> slide (backend files, database, background work, and how the frontend calls the backend). Pick one to jump straight to it.</p></div>
+    <div class="grid g5" id="featureIndex"></div>
+  </div>
+</section>
+<section class="slide" data-feature="auth" data-part="flow"></section>
+<section class="slide" data-feature="auth" data-part="hood"></section>
+<section class="slide" id="auth-tokens" data-title="Tokens and session expiry" data-chapter="Authentication & roles">
+  <div class="wrap">
+    <div class="head"><div class="head-top"><p class="eyebrow r">Authentication &amp; roles · tokens and sessions</p><button class="btn r" type="button" data-go="features">← All features</button></div>
+      <h2 class="title r">How a token is made, and how a session ends</h2>
+      <p class="lead r">There is no session table. The token itself is the session: signed by the API, kept by the browser, and checked on every request.</p></div>
+    <div class="grid" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px" id="tokGrid">
+      <div class="grid" style="gap:12px;align-content:start">
+        <div class="panel r"><span class="kicker">A token has three parts · example</span>
+          <p class="jwt" style="margin-top:8px"><span class="h">eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9</span><span class="dt">.</span><span class="pl">eyJzdWIiOiIzZjJhLi4uIiwiZW1haWwiOiJtb25hQGV4YW1wbGUuY29tIiwicm9sZSI6IkN1c3RvbWVyIiwiZXhwIjoxNzk1NjY1NjAwfQ</span><span class="dt">.</span><span class="sg">Q8n2…h0Yw</span></p>
+          <div class="jwt-legend"><span><i style="--c:var(--rose)"></i>header: HS256</span><span><i style="--c:var(--violet)"></i>payload: the claims (readable by anyone)</span><span><i style="--c:var(--sky)"></i>signature: proves the API made it</span></div></div>
+        <div class="term r" style="--c:var(--violet)"><div class="tbar"><i></i><i></i><i></i><span>Decoded payload · example values</span></div>
+<pre><span class="ln">{</span><span class="ln">  <span class="k">"sub"</span>: <span class="s">"3f2a9c1e-…"</span>,            <span class="cm">// user id</span></span><span class="ln">  <span class="k">"email"</span>: <span class="s">"mona@example.com"</span>,</span><span class="ln">  <span class="k">"unique_name"</span>: <span class="s">"Mona"</span>,              <span class="cm">// display name</span></span><span class="ln">  <span class="k">"role"</span>: <span class="s">"Customer"</span>,                <span class="cm">// empty with a temporary password</span></span><span class="ln">  <span class="k">"security_stamp"</span>: <span class="s">"QX7J…"</span>,         <span class="cm">// copied from AspNetUsers</span></span><span class="ln">  <span class="k">"iss"</span>: <span class="s">"ECommerce.Api"</span>, <span class="k">"aud"</span>: <span class="s">"ECommerce.Api.Users"</span>,</span><span class="ln">  <span class="k">"exp"</span>: <span class="nmb">1795665600</span>                 <span class="cm">// now + 8 hours</span></span><span class="ln">}</span></pre></div>
+        <div class="panel r" style="padding:12px 14px"><span class="kicker" style="--c:var(--accent)">How it is generated · JwtTokenService</span>
+          <ul class="kv"><li><b>Signed with HMAC-SHA256</b>using JwtSettings:Key. The key must be at least 32 bytes, or the API refuses to start. Development keeps it in appsettings.Development.json; anywhere else, user-secrets or an environment variable.</li><li><b>Issued in four places</b>register · login · accept-invitation · change-password. Each returns a fresh token.</li><li><b>Lifetime</b>JwtSettings:ExpiryHours = 8. There is no refresh token: after 8 hours the user signs in again.</li></ul></div>
+      </div>
+      <div>
+        <p class="side-title r">Four ways a session ends</p>
+        <div class="ends">
+          <div class="panel end r" style="--c:var(--amber)"><span class="ic">8h</span><b>The token expires</b><span>The API rejects it (lifetime check, 1 minute of clock tolerance). The browser doesn’t wait for a failed request: store.jsx reads <code>exp</code> and sets a timer that signs out at that exact moment, then opens <code>/login?expired=1&amp;redirect=…</code> so the user comes back to the same page.</span></div>
+          <div class="panel end r" style="--c:var(--rose)"><span class="ic">⟲</span><b>An admin changes the account</b><span>A role change, deactivation or a password change gives the user a new security stamp. The next request fails the stamp check with <code>401</code>, and api.js signs the user out everywhere at once.</span></div>
+          <div class="panel end r" style="--c:var(--sky)"><span class="ic">⏻</span><b>The user signs out</b><span><code>POST /api/auth/logout</code> moves the cart to the guest cookie; the browser deletes the token from localStorage.</span></div>
+          <div class="panel end r" style="--c:var(--violet)"><span class="ic">↻</span><b>Reopening the app later</b><span>On start-up, <code>readSession()</code> throws away a stored token whose <code>exp</code> has passed, so the app opens signed out.</span></div>
+        </div>
+        <p class="note r"><b>Trade-offs:</b> signing out doesn’t revoke the token on the server, so a copied token keeps working until it expires. The token sits in localStorage, where an injected script could read it; an HttpOnly cookie would hide it. A short 8-hour lifetime and the stamp check limit the damage.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="slide" data-feature="invite" data-part="flow"></section>
+<section class="slide" data-feature="invite" data-part="hood"></section>
+<section class="slide" data-feature="catalog" data-part="flow"></section>
+<section class="slide" data-feature="catalog" data-part="hood"></section>
+<section class="slide" data-feature="images" data-part="flow"></section>
+<section class="slide" data-feature="images" data-part="hood"></section>
+<section class="slide" id="images-lifecycle" data-title="Life of an uploaded image" data-chapter="Product images">
+  <div class="wrap">
+    <div class="head"><div class="head-top"><p class="eyebrow r">Product images · where a file lives</p><button class="btn r" type="button" data-go="features">← All features</button></div>
+      <h2 class="title r">From the admin’s computer to the store, through a waiting room</h2>
+      <p class="lead r">An uploaded image first lands in a private temporary folder with a row in <code>TemporaryUploads</code>. It moves to the public product folder only when the product is saved.</p></div>
+    <div class="life">
+      <div class="panel stage r" style="--c:var(--sky)"><span class="kicker">1 · Browser</span><b>Admin picks images</b><span>Checked instantly (JPG or PNG only, ≤ 5 MB) and previewed from memory with <code>URL.createObjectURL</code>.</span></div>
+      <span class="larrow r" style="--c1:var(--sky);--c2:var(--amber);--dl:1.2s"><small>POST uploads/images</small></span>
+      <div class="panel stage r" style="--c:var(--amber)"><span class="kicker">2 · uploads/temp · private</span><b>Waiting room</b><span>Re-validated (real file signature), saved under a random name, plus a <code>TemporaryUploads</code> row: owner, size, type, <b>ExpiresAtUtc = now + 24 h</b>. Never served by URL. The browser gets back only the ids.</span></div>
+      <span class="larrow r" style="--c1:var(--amber);--c2:var(--teal);--dl:2.4s"><small>POST admin/products</small></span>
+      <div class="panel stage r" style="--c:var(--teal)"><span class="kicker">3 · uploads/products · public</span><b>Product image</b><span>Copied here and recorded in <code>ProductImages</code>, then served at <code>/uploads/products/{name}</code> by the static-file middleware.</span></div>
+    </div>
+    <p class="side-title r" style="margin-top:22px">Every temporary file leaves in one of four ways</p>
+    <div class="grid g4">
+      <div class="panel exit r" style="--c:var(--teal)"><span class="when">Product saved</span><b>Attached</b><p>In one transaction: product + image rows saved and the upload row deleted. After the commit, the temp file is deleted. If the save fails, the copies are deleted and the upload can be reused.</p></div>
+      <div class="panel exit r" style="--c:var(--sky)"><span class="when">Admin clicks remove</span><b>Removed</b><p><code>DELETE /uploads/images/{id}</code>: the row, then the file. Only the uploader can remove their own upload.</p></div>
+      <div class="panel exit r" style="--c:var(--amber)"><span class="when">24 h unused</span><b>Expired</b><p>Product never saved (tab closed). The hourly <code>TemporaryUploadCleanupTask</code> deletes the expired rows, then their files.</p></div>
+      <div class="panel exit r" style="--c:var(--rose)"><span class="when">Crash leftovers</span><b>Stray files</b><p>A file with no row (the app stopped mid-upload, or a delete failed) older than 24 h is swept by the same job.</p></div>
+    </div>
+    <div class="panel answer r" style="margin-top:16px"><span class="big-h">≈ 25 h</span><p><b>Are temporary files kept forever? No.</b> The longest a file can stay is its 24-hour lifetime plus up to one hour until the next cleanup run. Each admin can also hold at most 30 unsaved uploads at a time, so the folder can’t fill up in between.</p></div>
+  </div>
+</section>
+<section class="slide" id="images-binary" data-title="Binary uploads, not base64" data-chapter="Product images">
+  <div class="wrap">
+    <div class="head"><div class="head-top"><p class="eyebrow r">Product images · upload format</p><button class="btn r" type="button" data-go="features">← All features</button></div><h2 class="title r">Images travel as binary, not base64</h2>
+      <p class="lead r">The browser sends images as <code>multipart/form-data</code>: the raw bytes, exactly as they are on disk. Putting them in JSON as base64 strings would be easier to write but costs size, memory and safety.</p></div>
+    <div class="grid" style="grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px" id="binGrid">
+      <div class="panel r">
+        <span class="kicker">Bytes on the wire · base64 turns every 3 bytes into 4 characters</span>
+        <div class="sz">
+          <div class="sz-row r" style="--c:var(--teal)"><span>1 photo · multipart</span><div class="sz-track"><div class="sz-fill" style="--w:14.7%"></div></div><span class="sz-val">5.00 MB</span></div>
+          <div class="sz-row r" style="--c:var(--rose)"><span>1 photo · base64 JSON</span><div class="sz-track"><div class="sz-fill" style="--w:19.6%"></div></div><span class="sz-val">6.67 MB</span></div>
+          <div class="sz-gap"></div>
+          <div class="sz-row r" style="--c:var(--teal)"><span>5 photos · multipart</span><div class="sz-track"><div class="sz-fill" style="--w:73.5%"></div><span class="sz-limit" style="--x:88.2%"><span>30 MB request limit</span></span></div><span class="sz-val">25.0 MB</span></div>
+          <div class="sz-row r" style="--c:var(--rose)"><span>5 photos · base64 JSON</span><div class="sz-track"><div class="sz-fill" style="--w:98%"></div><span class="sz-limit" style="--x:88.2%"></span></div><span class="sz-val">33.3 MB</span></div>
+        </div>
+        <p class="muted r" style="font-size:13px;margin:14px 0 0">A full batch (5 files × 5 MB) fits under <code>[RequestSizeLimit(30 MB)]</code> as binary. The same batch as base64 would be refused.</p>
+      </div>
+      <div class="vs" style="grid-template-columns:minmax(0,1fr)">
+        <div class="panel r" style="--c:var(--teal)"><span class="kicker">multipart/form-data (used)</span>
+          <ul>
+            <li><i>✓</i><span>No size overhead. The browser puts the <code>File</code> objects into <code>FormData</code> as they are; no FileReader step.</span></li>
+            <li><i>✓</i><span>ASP.NET Core hands each part over as an <code>IFormFile</code> and buffers large parts to a temp file instead of holding one huge string.</span></li>
+            <li><i>✓</i><span><code>ImageUploadValidator</code> reads the real first bytes (the file signature) directly.</span></li>
+            <li><i>✓</i><span>Each part carries its own file name and content type.</span></li>
+          </ul></div>
+        <div class="panel r" style="--c:var(--rose)"><span class="kicker">base64 inside JSON (not used)</span>
+          <ul>
+            <li><i>✕</i><span>A third larger on the network and in memory.</span></li>
+            <li><i>✕</i><span>The whole string is parsed, then decoded into a second copy before any check can run.</span></li>
+            <li><i>✕</i><span>Hits JSON size limits sooner and slows every request that carries it.</span></li>
+          </ul></div>
+      </div>
+    </div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="panel r" style="padding:14px 16px"><span class="kicker" style="--c:var(--sky)">Preview without base64 either</span><p class="muted" style="margin:6px 0 0;font-size:13.5px"><code>URL.createObjectURL(file)</code> gives the preview a short <code>blob:</code> link to the file already in the browser’s memory. A base64 data URL would copy the whole image into a string, and temporary uploads never need a public URL.</p></div>
+      <div class="panel r" style="padding:14px 16px"><span class="kicker" style="--c:var(--amber)">After the upload</span><p class="muted" style="margin:6px 0 0;font-size:13.5px">The file is saved under a generated name in <code>uploads/temp</code>, copied to <code>uploads/products</code> when the product is saved, and served as a normal static file. The database keeps only its path.</p></div>
+    </div>
+  </div>
+</section>
+<section class="slide" data-feature="cart" data-part="flow"></section>
+<section class="slide" data-feature="cart" data-part="hood"></section>
+<section class="slide" data-feature="checkout" data-part="flow"></section>
+<section class="slide" data-feature="checkout" data-part="hood"></section>
+<section class="slide" data-feature="payments" data-part="flow"></section>
+<section class="slide" data-feature="payments" data-part="hood"></section>
+<section class="slide" data-feature="orders" data-part="flow"></section>
+<section class="slide" data-feature="orders" data-part="hood"></section>
+
+<!-- Email: why slide -->
+<section class="slide" id="email-why" data-title="Why emails use an outbox" data-chapter="Email notifications">
+  <div class="wrap">
+    <div class="head"><div class="head-top"><p class="eyebrow r">Email notifications · the idea</p><button class="btn r" type="button" data-go="features">← All features</button></div><h2 class="title r">Never send an email in the middle of a request</h2>
+      <p class="lead r">The store sends five kinds of email. Each one reports a change in the database, so it must exist only if that change was committed, and SMTP trouble must never break checkout.</p></div>
+    <div class="vs">
+      <div class="panel r" style="--c:var(--rose)"><span class="kicker">Sending inside the request</span>
+        <ul>
+          <li><i>✕</i><span>SMTP is down: checkout fails, or the order is saved but the customer never hears about it.</span></li>
+          <li><i>✕</i><span>Email goes out, then the transaction rolls back: the customer is told about an order that doesn’t exist.</span></li>
+          <li><i>✕</i><span>Every customer waits for the mail server before seeing “Order placed”.</span></li>
+          <li><i>✕</i><span>A retried request sends a second confirmation.</span></li>
+        </ul></div>
+      <div class="panel r" style="--c:var(--teal)"><span class="kicker">Transactional outbox (what Atelier does)</span>
+        <ul>
+          <li><i>✓</i><span>The email is a row in <code>EmailOutbox</code>, inserted in the same transaction as the change.</span></li>
+          <li><i>✓</i><span>Rolled back together: no email about something that didn’t happen.</span></li>
+          <li><i>✓</i><span>A background worker sends it a few seconds later; the request returns at once.</span></li>
+          <li><i>✓</i><span>A unique <code>DeduplicationKey</code> means one email per event, even after retries.</span></li>
+        </ul></div>
+    </div>
+    <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:16px;margin-top:16px" id="emailGrid">
+      <div class="panel r"><span class="kicker" style="--c:var(--amber)">Retry schedule after a failed send</span>
+        <div class="backoff">
+          <div><div class="b" style="--h:6;--i:0"></div><span>1st · now</span></div>
+          <div><div class="b" style="--h:10;--i:1"></div><span>+1 min</span></div>
+          <div><div class="b" style="--h:16;--i:2"></div><span>+2</span></div>
+          <div><div class="b" style="--h:28;--i:3"></div><span>+4</span></div>
+          <div><div class="b" style="--h:52;--i:4"></div><span>+8</span></div>
+          <div><div class="b" style="--h:100;--i:5"></div><span>+16</span></div>
+        </div>
+        <p class="muted" style="font-size:12.5px;margin:10px 0 0">Six attempts (<code>Outbox:MaxAttempts</code>), then the row is marked <b>Failed</b> with its last error.</p>
+      </div>
+      <div class="grid g2" style="gap:10px">
+        <div class="panel mail r"><b>Welcome</b><span>Registration · same transaction as the new account</span><code>welcome:{userId}</code></div>
+        <div class="panel mail r"><b>Order confirmation</b><span>Cash on delivery at once; card only after a successful payment</span><code>order-confirmation:{orderId}</code></div>
+        <div class="panel mail r"><b>Out for delivery</b><span>Admin or editor moves the order on · address and amount to have ready</span><code>order-out-for-delivery:{orderId}</code></div>
+        <div class="panel mail r"><b>Order cancellation</b><span>Customer or staff cancels · says whether a refund was made</span><code>order-cancellation:{orderId}</code></div>
+        <div class="panel mail r" style="grid-column:1/-1"><b>Staff invitation</b><span>Admin creates or re-invites staff · one-time link, 3 days</span><code>staff-invitation:{userId}:{ticks}</code></div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="slide" data-feature="email" data-part="flow"></section>
+<section class="slide" data-feature="email" data-part="hood"></section>
+<section class="slide" data-feature="admin" data-part="flow"></section>
+<section class="slide" data-feature="admin" data-part="hood"></section>
+<section class="slide" id="admin-stock" data-title="Low stock alerts" data-chapter="Admin dashboard & users">
+  <div class="wrap">
+    <div class="head"><div class="head-top"><p class="eyebrow r">Admin dashboard · stock alerts</p><button class="btn r" type="button" data-go="features">← All features</button></div>
+      <h2 class="title r">When a product shows as “almost out of stock”</h2>
+      <p class="lead r">There is no stored “low stock” flag. Every time a page loads, the server reads the live <code>StockQuantity</code> and compares it with a fixed level.</p></div>
+    <div class="panel r" style="padding:16px 20px 8px">
+      <span class="kicker">Stock level of an active product</span>
+      <div class="scale" aria-label="0 is out of stock, 1 to 3 is low stock, 4 and 5 show only on the product page, 6 and above is in stock">
+        <span class="z" style="--l:0%;--w:6%;--c:var(--rose);--n:0"></span>
+        <span class="z" style="--l:6%;--w:30%;--c:var(--amber);--n:1"></span>
+        <span class="z" style="--l:36%;--w:20%;--c:color-mix(in srgb,var(--amber) 45%,var(--teal));--n:2"></span>
+        <span class="z" style="--l:56%;--w:44%;--c:var(--teal);--n:3"></span>
+        <span class="zl" style="--l:0%;--w:6%;--c:var(--rose)">0</span>
+        <span class="zl" style="--l:6%;--w:30%;--c:var(--amber)">1–3 · low stock</span>
+        <span class="zl" style="--l:36%;--w:20%;--c:var(--amber)">4–5</span>
+        <span class="zl" style="--l:56%;--w:44%;--c:var(--teal)">6+ · in stock</span>
+        <span class="tick" style="--l:3%">Out of stock</span><span class="tick" style="--l:21%">“2 left”</span><span class="tick" style="--l:46%">product page only</span><span class="tick" style="--l:78%">no badge</span>
+      </div>
+    </div>
+    <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px" id="stockGrid">
+      <div class="grid" style="gap:12px;align-content:start">
+        <div class="panel upd r" style="--c:var(--accent)"><span class="nm">How the dashboard gets the list</span>
+          <div class="sql">GET /api/admin/stats <span class="subtle">(admin)</span> · /api/admin/stats/catalog <span class="subtle">(editor)</span><br>→ AdminDashboardService.GetLowStockAsync()<br>SELECT Id, Name, StockQuantity FROM Products<br>WHERE IsActive AND StockQuantity &lt;= <em>3</em><br>ORDER BY StockQuantity, Name LIMIT <em>6</em></div>
+          <p><b>Shows</b>The six most urgent active products, lowest stock first, plus a separate count of active products at 0. Hidden products are ignored: nobody can buy them anyway.</p></div>
+        <div class="panel upd r" style="--c:var(--teal)"><span class="nm">When the numbers change</span>
+          <p>A cash order takes stock at checkout · a card order takes it after a successful payment · a cancellation returns it · an admin edits the stock. The dashboard shows the new numbers the next time it loads; it doesn’t update live.</p></div>
+      </div>
+      <div class="panel r" style="padding:12px 14px">
+        <p class="side-title">Where the badge appears</p>
+        <table class="del">
+          <tr><th>Screen</th><th>Rule</th></tr>
+          <tr><td>AdminOverviewPage</td><td>“Low stock” card: red <span class="pill" style="--c:var(--rose)">Out of stock</span>, amber <span class="pill" style="--c:var(--amber)">2 left</span> · stock ≤ 3</td></tr>
+          <tr><td>AdminProductsPage</td><td>Stock column shows the same badges · stock ≤ 3</td></tr>
+          <tr><td>ProductCard (store)</td><td>“Only 2 left” · stock ≤ 3</td></tr>
+          <tr><td>ProductDetailsPage</td><td>“Only 5 left” · stock <b>≤ 5</b></td></tr>
+        </table>
+        <p class="note" style="margin-top:10px"><b>Worth knowing:</b> the level is a constant (<code>LowStockLevel = 3</code> in AdminDashboard.cs) repeated in three frontend files, and the product page uses 5. Moving it to configuration would keep them in step.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ BACKGROUND ============ -->
+<section class="slide" id="background" data-title="Background work" data-chapter="Background work">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">How the backend works in the background</p><h2 class="title r">Work that happens when nobody is waiting</h2>
+      <p class="lead r">ASP.NET Core starts hosted services with the app and stops them on shutdown. Each round opens a fresh DI scope, so every run gets its own DbContext, and one failure is logged without stopping the others.</p></div>
+    <div class="grid g3">
+      <div class="panel job r" style="--c:var(--amber)"><div class="clock" style="--t:1.2s" data-l="10 s"></div><h3>EmailOutboxWorker</h3>
+        <ul><li>Picks up to 20 due <code>Pending</code> emails</li><li>Sends each with MailKit, saves after every one</li><li>Backs off 1, 2, 4, 8, 16 min; fails after 6</li><li>Off when <code>Email:Enabled</code> is false (emails still queue)</li></ul></div>
+      <div class="panel job r" style="--c:var(--teal)"><div class="clock" style="--t:4s" data-l="60 min"></div><h3>MaintenanceWorker</h3>
+        <ul><li>Runs every registered <code>IMaintenanceTask</code></li><li><b>GuestCartCleanupTask</b>: guest carts untouched for 30 days</li><li><b>TemporaryUploadCleanupTask</b>: uploads older than 24 h and stray files</li><li>Turned off in automated tests</li></ul></div>
+      <div class="panel job r" style="--c:var(--violet)"><div class="clock" style="--t:9s" data-l="start"></div><h3>Start-up seeding</h3>
+        <ul><li><b>RoleSeeder</b>: Admin, Editor, Customer in every environment</li><li><b>DevelopmentProductSeeder</b>: adds any missing sample categories and products, never overwriting edits</li><li><b>DevelopmentAdminSeeder</b>: <code>admin@ecommerce.local</code></li><li>Migration seeds: “General” category, 6 delivery countries</li></ul></div>
+    </div>
+    <div class="grid g3" style="margin-top:16px">
+      <div class="panel r" style="padding:14px 16px"><span class="kicker">Per request, not periodic</span><p class="muted" style="margin:6px 0 0;font-size:13.5px">The JWT check in <code>OnTokenValidated</code> loads the user on every authenticated request to compare the security stamp and active flag.</p></div>
+      <div class="panel r" style="padding:14px 16px"><span class="kicker">Time as a service</span><p class="muted" style="margin:6px 0 0;font-size:13.5px"><code>TimeProvider</code> is injected everywhere “now” matters, so tests can fast-forward cart, upload and payment expiry.</p></div>
+      <div class="panel r" style="padding:14px 16px"><span class="kicker">Recovery built in</span><p class="muted" style="margin:6px 0 0;font-size:13.5px">A card attempt left <code>Pending</code> for 10 minutes (server crash) is marked Failed at the next attempt, so the customer is never stuck.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TESTING ============ -->
+<section class="slide" id="testing" data-title="Testing" data-chapter="Quality">
+  <div class="wrap">
+    <div class="grid" style="grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:28px;align-items:center" id="testGrid">
+      <div>
+        <p class="eyebrow r">Quality · ECommerce.Api.Tests</p>
+        <div class="big grad r" data-count="174">174</div>
+        <h2 class="title r" style="font-size:clamp(24px,2.4vw,32px);margin-top:8px">automated tests with xUnit</h2>
+        <p class="lead r">Run with <code>dotnet test Backend/ECommerce.Api.Tests</code>.</p>
+      </div>
+      <div class="grid" style="gap:12px">
+        <div class="panel r" style="padding:14px 16px"><span class="kicker" style="--c:var(--teal)">Service tests</span><p class="muted" style="margin:6px 0 0;font-size:13.5px">Each test gets its own in-memory SQLite database built from the model, with the same unique indexes and check constraints, so those are tested too.</p></div>
+        <div class="panel r" style="padding:14px 16px"><span class="kicker" style="--c:var(--accent)">HTTP tests</span><p class="muted" style="margin:6px 0 0;font-size:13.5px"><code>ApiFactory</code> uses <code>Microsoft.AspNetCore.Mvc.Testing</code> to run the real API in memory: routing, JWT, roles and ProblemDetails end to end.</p></div>
+        <div class="panel r" style="padding:14px 16px"><span class="kicker" style="--c:var(--amber)">What is covered</span>
+          <div class="files" style="margin-top:8px"><span>AuthServiceTests</span><span>AuthorizationTests</span><span>StaffInvitationTests</span><span>CartTests</span><span>CategoryAndCartTests</span><span>CheckoutServiceTests</span><span>PaymentTests</span><span>DeliveryTests</span><span>OrderServiceTests</span><span>EmailTests</span><span>ProductCatalogServiceTests</span><span>ProductAdminServiceTests</span><span>ProductImageTests</span><span>ProductPricingTests</span><span>ProductsControllerTests</span><span>UserManagementServiceTests</span></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ RUN LOCALLY ============ -->
+<section class="slide" id="run-locally" data-title="Running the application" data-chapter="Running it">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Running it · local setup</p><h2 class="title r">Three terminals and a browser</h2>
+      <p class="lead r">Run every command from the repository root. Order matters only on the first run: the database must exist before the API starts, because the API never creates or migrates it by itself.</p></div>
+    <div class="row r" style="margin-bottom:14px">
+      <span class="chip" style="--c:var(--accent)"><i></i>.NET 10 SDK · pinned in global.json</span>
+      <span class="chip" style="--c:var(--sky)"><i></i>Node.js 20.19+ or 22.12+ · required by Vite 8</span>
+      <span class="chip" style="--c:var(--amber)"><i></i>Optional: Docker, for Mailpit</span>
+    </div>
+    <div class="grid g3">
+      <div class="term r" style="--c:var(--accent)"><div class="tbar"><i></i><i></i><i></i><span>Terminal 1 · API</span></div>
+<pre><span class="ln"><span class="cm"># once: installs dotnet-ef from dotnet-tools.json</span></span><span class="ln"><span class="p">PS&gt;</span> dotnet tool restore</span><span class="ln"><span class="p">PS&gt;</span> $api = "Backend/ECommerce.Api/ECommerce.Api.csproj"</span><span class="ln"><span class="cm"># first run, and after new migrations</span></span><span class="ln"><span class="p">PS&gt;</span> dotnet tool run dotnet-ef database update --project $api</span><span class="ln"><span class="p">PS&gt;</span> dotnet run --project $api</span><span class="ln"><span class="out">Now listening on: http://localhost:5249</span> <span class="cur"></span></span></pre></div>
+      <div class="term r" style="--c:var(--sky)"><div class="tbar"><i></i><i></i><i></i><span>Terminal 2 · frontend</span></div>
+<pre><span class="ln"><span class="p">PS&gt;</span> cd frontend</span><span class="ln"><span class="cm"># first run, and after package.json changes</span></span><span class="ln"><span class="p">PS&gt;</span> npm install</span><span class="ln"><span class="p">PS&gt;</span> npm run dev</span><span class="ln"><span class="out">➜ Local: http://localhost:5173/</span> <span class="cur"></span></span></pre></div>
+      <div class="term r" style="--c:var(--amber)"><div class="tbar"><i></i><i></i><i></i><span>Terminal 3 · emails (optional)</span></div>
+<pre><span class="ln"><span class="cm"># first run downloads mailpit.exe into tools/</span></span><span class="ln"><span class="p">PS&gt;</span> powershell -ExecutionPolicy Bypass `</span><span class="ln">      -File tools/mailpit.ps1</span><span class="ln"><span class="cm"># or with Docker:</span></span><span class="ln"><span class="p">PS&gt;</span> docker compose up -d mailpit</span><span class="ln"><span class="out">Inbox: http://localhost:8025  SMTP: :1025</span> <span class="cur"></span></span></pre></div>
+    </div>
+    <div class="grid g3" style="margin-top:16px">
+      <div class="panel r"><span class="kicker" style="--c:var(--sky)">Then open</span>
+        <ul class="kv"><li><b>http://localhost:5173</b>the store and the dashboard</li><li><b>http://localhost:5249/swagger</b>try the API (Development only)</li><li><b>http://localhost:8025</b>every email the store sent</li><li><b>admin@ecommerce.local · Admin@12345</b>seeded admin; register to shop as a customer</li><li><b>4242 4242 4242 4242</b>test card that pays</li></ul></div>
+      <div class="panel r"><span class="kicker" style="--c:var(--amber)">Good to know</span>
+        <ul class="kv"><li>Open the store as <b>localhost</b>, not 127.0.0.1, or the browser won’t send the cart cookie to the API.</li><li>The first start-up in Development seeds roles, sample products and the admin.</li><li>Mailpit not running? Nothing breaks: emails wait in <b>EmailOutbox</b> and are retried.</li><li>Another API address: set <b>VITE_API_BASE</b> in frontend/.env.local.</li></ul></div>
+      <div class="panel r"><span class="kicker" style="--c:var(--violet)">Everyday commands</span>
+        <ul class="kv"><li><b>dotnet test Backend/ECommerce.Api.Tests</b>174 backend tests</li><li><b>cd frontend; npm run lint</b>ESLint, rules in eslint.config.js</li><li><b>cd frontend; npm run build</b>production build in frontend/dist</li><li><b>dotnet user-secrets set "JwtSettings:Key" "&lt;32+ bytes&gt;" --project Backend/ECommerce.Api</b>required outside Development, or the API refuses to start</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ MIGRATIONS HOW-TO ============ -->
+<section class="slide" id="migrations-howto" data-title="Migrations: when and how" data-chapter="Running it">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Running it · database migrations</p><h2 class="title r">Which migration command, and when</h2>
+      <p class="lead r">The API never changes the schema at start-up. You choose when a migration runs, so you can stop the API and back up first. Forget it, and requests fail with errors like <code>SQLite Error 1: 'no such column: MustChangePassword'</code>.</p></div>
+    <div class="grid" style="grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px" id="migGrid">
+      <div class="grid g2" style="gap:12px;align-content:start">
+        <div class="panel upd r" style="--c:var(--teal)"><span class="nm">Apply pending migrations</span>
+          <div class="sql">dotnet tool run dotnet-ef <em>database update</em> --project $api</div>
+          <p><b>When</b>After cloning · after a <code>git pull</code> that adds files to <code>Migrations/</code> · right after you add a migration.</p>
+          <p><b>Does</b>Runs each pending <code>Up()</code> in order and records it in <code>__EFMigrationsHistory</code>.</p></div>
+        <div class="panel upd r" style="--c:var(--accent)"><span class="nm">Create a migration</span>
+          <div class="sql">dotnet tool run dotnet-ef <em>migrations add</em> AddGiftWrap --project $api</div>
+          <p><b>When</b>You changed an entity in <code>Domain/</code> or its mapping in <code>Persistence/Configurations/</code>.</p>
+          <p><b>Does</b>Compares the model with the snapshot and writes <code>Up()</code> and <code>Down()</code>. Nothing touches the database yet.</p></div>
+        <div class="panel upd r" style="--c:var(--sky)"><span class="nm">See what’s pending</span>
+          <div class="sql">dotnet tool run dotnet-ef <em>migrations list</em> --project $api</div>
+          <p><b>When</b>You’re not sure your database is up to date; unapplied ones show <code>(Pending)</code>.</p></div>
+        <div class="panel upd r" style="--c:var(--rose)"><span class="nm">Undo the last one</span>
+          <div class="sql">dotnet tool run dotnet-ef <em>migrations remove</em> --project $api</div>
+          <p><b>When</b>The newest migration is <i>not applied</i> yet and you want to redo it. Never for one already applied: add a new migration instead.</p></div>
+      </div>
+      <div>
+        <p class="side-title r">Safe workflow for a schema change</p>
+        <div class="steps">
+          <div class="panel step r" data-n="1" style="--c:var(--sky)"><b>Change the model:</b> an entity in <code>Domain/</code> or its configuration class.</div>
+          <div class="panel step r" data-n="2" style="--c:var(--sky)"><b>Add a migration</b> with a descriptive name.</div>
+          <div class="panel step r" data-n="3" style="--c:var(--accent)"><b>Read Up() and Down().</b> Edit them if existing rows need values, as ProductCatalog and UserManagement did.</div>
+          <div class="panel step r" data-n="4" style="--c:var(--accent)"><b>Stop the API.</b> It keeps <code>ecommerce.db</code> open.</div>
+          <div class="panel step r" data-n="5" style="--c:var(--amber)"><b>Back up the database:</b> <code>Copy-Item ecommerce.db ecommerce.db.bak-20261125</code></div>
+          <div class="panel step r" data-n="6" style="--c:var(--teal)"><b>Run database update.</b></div>
+          <div class="panel step r" data-n="7" style="--c:var(--teal)"><b>Start the API and run the tests.</b></div>
+          <div class="panel step r" data-n="8" style="--c:var(--violet)"><b>Commit the migration together with the model change</b>, including the updated ModelSnapshot.</div>
+        </div>
+      </div>
+    </div>
+    <p class="note r"><b>Rules:</b> never edit or delete a migration that has been applied anywhere; add a new one. <code>EnsureCreated()</code> is not used by the app because it skips migration history. The tests do use it: each test builds a fresh in-memory database straight from the model, so they never need migrations.</p>
+  </div>
+</section>
+
+<!-- ============ CLOSING ============ -->
+<section class="slide" id="closing" data-title="Principles & running it" data-chapter="Quality">
+  <div class="wrap">
+    <div class="head"><p class="eyebrow r">Wrapping up</p><h2 class="title r">The ideas that hold the project together</h2></div>
+    <div class="grid g3">
+      <div class="panel principle r"><b>The server owns money and status</b><span>The browser never sends prices, totals, fees or statuses. Orders keep a snapshot of what was charged.</span></div>
+      <div class="panel principle r"><b>The database guards the invariants</b><span>Filtered unique indexes, a check constraint and atomic stock updates stop races that code alone can’t.</span></div>
+      <div class="panel principle r"><b>Side effects after commit</b><span>Emails go through the outbox; files are cleaned up only after the database change succeeds.</span></div>
+      <div class="panel principle r"><b>Access is enforced, not hidden</b><span>Every endpoint declares its roles; user ids come from the token; security stamps revoke sessions at once.</span></div>
+      <div class="panel principle r"><b>Swap points are interfaces</b><span><code>IFileStorage</code>, <code>IPaymentGateway</code>, <code>IEmailSender</code> and <code>IDeliveryFeeCalculator</code> each change provider with one class.</span></div>
+      <div class="panel principle r"><b>Thin controllers, feature folders</b><span>HTTP in controllers, rules in services, data through the DbContext.</span></div>
+    </div>
+    <div class="row r" style="margin-top:20px">
+      <button class="btn" type="button" data-go="run-locally">How to run it →</button>
+      <button class="btn" type="button" data-go="migrations-howto">Migrations: when and how →</button>
+      <button class="btn" type="button" data-go="features">All features →</button>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<nav class="bar-nav" aria-label="Slide navigation">
+  <span class="brand"><i></i><span>Atelier</span></span>
+  <span class="chap" id="chap"></span>
+  <span class="count" id="count">1 / 1</span>
+  <button class="nav-btn" id="menuBtn" type="button" aria-label="All slides" title="All slides (M)">☰</button>
+  <button class="nav-btn" id="fsBtn" type="button" aria-label="Full screen" title="Full screen (F)">⛶</button>
+  <button class="nav-btn" id="prevBtn" type="button" aria-label="Previous slide">←</button>
+  <button class="nav-btn" id="nextBtn" type="button" aria-label="Next slide">→</button>
+</nav>
+
+<div class="menu" id="menu" hidden>
+  <div class="inner">
+    <div class="top"><h2 class="title" style="font-size:28px">All slides</h2><button class="btn" id="menuClose" type="button">Close · Esc</button></div>
+    <div class="menu-list" id="menuList"></div>
+  </div>
+</div>
+
+<script>
+/* ================= content ================= */
+const LANE = {ui:'var(--sky)',api:'var(--accent)',svc:'var(--violet)',db:'var(--teal)',bg:'var(--amber)',ext:'var(--rose)'};
+const BACK = `<button class="btn r" type="button" data-go="features">← All features</button>`;
+const FEATURE_CARDS = {
+  auth:['var(--violet)','Sign-in with Identity and JWT, lockout after 5 wrong passwords, sessions revoked instantly.'],
+  invite:['var(--violet)','Staff accounts with a temporary password and a one-time link valid for 3 days.'],
+  catalog:['var(--sky)','Search, filters, offers and price sorting in a single SQL query.'],
+  images:['var(--sky)','Upload, preview and arrange images before the product exists, sent as binary.'],
+  cart:['var(--teal)','One server cart for guests and customers, merged at sign-in.'],
+  checkout:['var(--accent)','Server-side prices, delivery fees by country, safe against double submits.'],
+  payments:['var(--rose)','Card payments in three short steps that can never charge twice.'],
+  orders:['var(--accent)','Status path, cancellation, stock return and refunds in one transaction.'],
+  email:['var(--amber)','Emails queued with the change they report and sent by a background worker.'],
+  admin:['var(--violet)','Role-based access for Admins and Editors, and the dashboard numbers.'],
+};
+
+const TOOLS_BACKEND = [
+  ['.NET 10 · ASP.NET Core Web API','var(--accent)','Typed, fast, with dependency injection, middleware and model validation built in.','Every HTTP request. [ApiController] returns 400 for invalid bodies automatically.'],
+  ['Entity Framework Core 10','var(--teal)','LINQ compiles to SQL; migrations version the schema; the DbContext is the unit of work.','Every read and write. Migrations through the local dotnet-ef tool.'],
+  ['SQLite','var(--teal)','One file, no server to install. The code works around its limits (TEXT decimals, one writer).','ecommerce.db in development; in-memory SQLite in tests.'],
+  ['ASP.NET Core Identity','var(--violet)','Password hashing, lockout, roles, security stamps and signed tokens without hand-written crypto.','Register, sign-in, invitations, user management.'],
+  ['JWT Bearer','var(--violet)','Stateless sign-in for a SPA on another origin; roles travel inside the token.','Authorization header on every protected call; valid 8 hours.'],
+  ['MailKit 5','var(--rose)','The maintained, recommended SMTP client for .NET.','Only inside SmtpEmailSender, called by the outbox worker.'],
+  ['Mailpit','var(--rose)','Fake SMTP server with a web inbox: real emails, nobody real receives them.','Development: tools/mailpit.ps1 or docker compose.'],
+  ['OpenAPI + Swagger UI','var(--sky)','Browse and try every endpoint, with a Bearer token button.','Development only, at /swagger.'],
+  ['DataAnnotations + ProblemDetails','var(--amber)','Declarative validation and one RFC 7807 error shape for the whole API.','Every request body; every thrown business exception.'],
+  ['xUnit + Mvc.Testing','var(--amber)','Fast service tests plus real HTTP tests of the API in memory.','dotnet test: 174 tests.'],
+];
+const TOOLS_FRONTEND = [
+  ['React 19','var(--sky)','Components and hooks for the storefront and the dashboard.','Every page in src/pages, every part in src/components.'],
+  ['Vite 8','var(--sky)','Instant dev server with hot reload and a fast production build.','npm run dev · npm run build → frontend/dist.'],
+  ['Custom router','var(--violet)','About 60 lines on the History API: navigate(), Link, no dependency.','router.jsx; App.jsx chooses the page from the path.'],
+  ['React Context store','var(--violet)','Session and cart shared app-wide without a state library.','store.jsx; useStore() in any component.'],
+  ['fetch wrapper · api.js','var(--accent)','One place for the base URL, Bearer header, cookies and error mapping.','Every API call; a 401 on a signed request signs the user out.'],
+  ['useApiQuery hook','var(--accent)','Loading and error state for GETs; ignores answers that arrive late.','Pages that load data: products, orders, users.'],
+  ['Plain CSS + design tokens','var(--teal)','Navy and royal-blue theme in base.css; Plus Jakarta Sans and Inter.','styles/base.css, components.css, layout.css.'],
+  ['ESLint · pinned SDKs','var(--amber)','The standard JavaScript linter: recommended rules plus the React Hooks and Fast Refresh plugins catch bugs before the browser does. global.json and dotnet-tools.json pin the .NET SDK and EF tool.','npm run lint (eslint.config.js) · dotnet tool restore.'],
+];
+
+const FEATURES = {
+auth:{chapter:'Authentication & roles',title:'Signing in: Identity checks the password, a JWT carries the identity',
+ lead:'One endpoint verifies the password with ASP.NET Core Identity, merges the guest cart and returns a signed token. Every later request proves who it is with that token.',
+ tools:[
+  ['ASP.NET Core Identity','Hashes passwords, counts failed attempts, stores roles and a security stamp.','Register, sign-in, password changes.'],
+  ['JWT Bearer','A signed token the SPA sends in the Authorization header; no server session across ports.','Every protected request, valid 8 hours.'],
+  ['Security stamp check','A token alone stays valid until it expires; comparing its stamp with the user row revokes it at once.','Every request, in OnTokenValidated.'],
+  ['localStorage','Keeps the token across page reloads.','store.jsx reads it at start-up, clears it on sign-out.']],
+ lanes:[['React · AuthPage','ui'],['AuthController','api'],['AuthService + Identity','svc'],['SQLite','db']],
+ steps:[
+  [0,1,'<code>POST /api/auth/login</code>','email + password; the cart_guest cookie rides along'],
+  [1,2,'LoginAsync(request, guestHash)','the controller only reads HTTP'],
+  [2,3,'FindByEmail · IsLockedOut?','5 wrong passwords lock the account for 5 minutes'],
+  [2,2,'CheckPassword','wrong → AccessFailed; same 401 for an unknown email'],
+  [2,3,'Merge guest cart into account cart','customers only; quantities capped at stock'],
+  [2,2,'JwtTokenService signs (HS256)','sub, email, name, roles, security_stamp'],
+  [1,0,'<code>200</code> AuthResponse','token, roles, cartNotices, mustChangePassword'],
+  [0,0,'Save token, route by role','staff → /admin, customers → store']],
+ hoodTitle:'Where sign-in lives in the code and the database',
+ hood:{
+  be:[['Features/Auth/AuthController.cs','register, login, logout, accept-invitation, change-password'],['Features/Auth/AuthService.cs','the rules: lockout, cart merge, token response'],['Features/Auth/JwtTokenService.cs','builds the claims and signs the token'],['Features/Auth/JwtSettings.cs','key under 32 bytes → the API refuses to start'],['Extensions/ServiceCollectionExtensions.cs','AddIdentityAndJwt: password rules, lockout, token validation'],['Domain/AppRoles.cs','Admin, Editor, Customer, CatalogManagers, OrderManagers']],
+  db:[['AspNetUsers','Identity columns + DisplayName, IsActive, MustChangePassword, CreatedAtUtc'],['AspNetRoles · AspNetUserRoles','many-to-many between users and roles'],['EmailIndex','unique on NormalizedEmail'],['Register transaction','user + Customer role + welcome email commit together']],
+  bg:['No session table: the token is self-contained.','OnTokenValidated runs one small query per request: user exists, is active, stamp matches.','Role change, deactivation or password change → new SecurityStamp → old tokens get 401.','The welcome email leaves later through the outbox worker.'],
+  fe:[['store.jsx','signIn() stores the token; reads its exp claim to sign out on time'],['api.js','adds Authorization: Bearer; a 401 on a signed request signs out'],['AuthPage.jsx','login and register forms with field errors from ProblemDetails'],['RequireStaff.jsx','keeps non-staff out of /admin; the API still enforces roles']]}},
+
+invite:{chapter:'Staff invitations',title:'Adding staff: a temporary password and a one-time link',
+ lead:'Admins create Admin or Editor accounts. The new person gets an email with a link valid for 3 days, or signs in with the temporary password and must change it first.',
+ tools:[
+  ['Identity token provider','Password-reset tokens are signed, expire and embed the security stamp, so a used link dies.','The invitation link (3 days).'],
+  ['MustChangePassword','Marks an admin-chosen password as temporary.','Set on create; cleared when the user picks their own.'],
+  ['Restricted JWT','A token with no roles: every [Authorize(Roles)] endpoint refuses it.','Sign-in with a temporary password.'],
+  ['Email outbox','The invitation is queued in the same transaction as the account.','Create and resend.']],
+ extra:'<div class="note"><b>Other path:</b> signing in with the temporary password returns a token without roles. The app shows only the change-password screen, and <code>POST /api/auth/change-password</code> returns a full token. <b>Resend</b> refreshes the security stamp, so only the newest link works.</div>',
+ lanes:[['Admin · React','ui'],['API','api'],['SQLite','db'],['Worker → Mailpit','bg'],['New staff · React','ui']],
+ steps:[
+  [0,1,'<code>POST /api/admin/users</code>','name, email, role, temporary password'],
+  [1,2,'BEGIN · user + role link','MustChangePassword = true'],
+  [1,2,'Queue invitation email · COMMIT','token from GeneratePasswordResetToken'],
+  [3,4,'Email with the set-password link','/set-password?user={id}&amp;token=…'],
+  [4,1,'<code>POST /api/auth/accept-invitation</code>','userId, token, new password'],
+  [1,2,'ResetPassword → new stamp','the link can never be used again'],
+  [1,4,'<code>200</code> full token with roles','straight into the dashboard']],
+ hoodTitle:'Invitation code, columns and screens',
+ hood:{
+  be:[['Features/Admin/UserManagementService.cs','CreateAsync, ResendInvitationAsync, QueueInvitationAsync'],['Features/Admin/AdminUsersController.cs','[Authorize(Roles = Admin)] on every endpoint'],['Features/Auth/StaffInvitation.cs','LinkLifetime = 3 days'],['Features/Auth/AuthService.cs','AcceptInvitationAsync, ChangePasswordAsync'],['Features/Notifications/NotificationEmails.cs','QueueStaffInvitationAsync builds the link'],['Templates/StaffInvitationEmail.html','the email itself']],
+  db:[['AspNetUsers.MustChangePassword','added by StaffInvitations; false for existing users'],['AspNetUsers.SecurityStamp','changes on reset, so old links and tokens fail'],['EmailOutbox','key staff-invitation:{userId}:{ticks}: every resend is a new email']],
+  bg:['Token lifetime comes from DataProtectionTokenProviderOptions.TokenLifespan.','The worker sends the invitation a few seconds after the commit.','If SMTP is down the email waits and retries; the account already exists.'],
+  fe:[['AdminUserFormPage.jsx','create staff; role hints from roles.js'],['AdminUsersPage.jsx','list, resend invitation, activate or deactivate'],['SetPasswordPage.jsx','reads user and token from the link'],['ChangePasswordPage.jsx · NewPasswordFields.jsx','forced change with live password rules']]}},
+
+catalog:{chapter:'Catalog & search',title:'Browsing: one SQL query for a page of products',
+ lead:'Customers search, filter by category, price, stock and offers, and sort by price. Staff manage products, offers, stock and categories.',
+ tools:[
+  ['EF Core projections','Selects straight into response objects: one query with category and main image, no N+1.','Product list and details.'],
+  ['SQLite LIKE, escaped','Case-insensitive search; % and _ are escaped so they match literally.','?search='],
+  ['FinalPrice as INTEGER','SQLite decimals are TEXT and can’t be compared; piastres (×100) sort and filter exactly.','minPrice, maxPrice, sort.'],
+  ['Domain pricing rules','ProductPricing calculates and validates offers in one place.','Create and edit product.']],
+ extra:'<div class="note"><b>Offer rules:</b> a percentage <i>or</i> a fixed amount, never both · at most 90% off · final price at least EGP 0.01 · <code>Product.SetPricing()</code> is the only way to change a price.</div>',
+ lanes:[['React · HomePage','ui'],['ProductsController','api'],['ProductCatalogService','svc'],['SQLite','db']],
+ steps:[
+  [0,1,'<code>GET /api/products?search=lamp&amp;onSale=true&amp;sort=priceAsc</code>','built by toQueryString()'],
+  [1,1,'Bind ProductQuery','checks minPrice ≤ maxPrice'],
+  [1,2,'SearchAsync(query, includeInactive: false)','hidden products never reach shoppers'],
+  [2,2,'Compose the IQueryable','active, LIKE, price range, in stock, on sale'],
+  [2,3,'One SELECT with projection','indexes on Name, FinalPrice, IsActive'],
+  [1,0,'<code>200</code> product list','price, final price, offer, stock, main image'],
+  [0,0,'Render the ProductCard grid','“-15%” badge, out-of-stock state']],
+ hoodTitle:'Catalog code, tables and pages',
+ hood:{
+  be:[['Features/Catalog/ProductsController.cs','public list and details'],['Features/Catalog/ProductCatalogService.cs','search, filter, sort, details'],['AdminProductsController.cs · ProductAdminService.cs','create, edit, delete (Admin and Editor)'],['Features/Catalog/CategoriesController.cs','public list + admin CRUD via CategoryService'],['Features/Catalog/InventoryService.cs','the only code that changes stock'],['Domain/Product.cs · ProductPricing.cs','private setters: prices change through SetPricing only']],
+  db:[['Products','Price, DiscountPercent or DiscountAmount, FinalPrice (INTEGER), StockQuantity, IsActive'],['Categories','Name unique with NOCASE; “General” seeded as id 1'],['Categories → Products','Restrict: a category with products can’t be deleted'],['ProductImages','the main image is joined into the list query']],
+  bg:['In Development the first start-up seeds sample products once.','The ProductCatalog migration moved old products into “General” and calculated FinalPrice.'],
+  fe:[['HomePage.jsx','filters live in the URL; navigate(…, { scroll: false })'],['ProductDetailsPage.jsx · ImageCarousel.jsx','gallery of every image'],['useApiQuery.js','loading and error state; ignores late answers'],['AdminProductsPage · AdminProductFormPage · AdminCategoriesPage','staff screens']]}},
+
+images:{chapter:'Product images',title:'Uploading images before the product exists',
+ lead:'Admins add, preview and arrange JPG or PNG images in the Images section of the “New product” form, just above “Create product”. Files wait in private temporary storage until the product is saved.',
+ tools:[
+  ['multipart/form-data','Browsers send files as FormData: up to 5 files of 5 MB per request.','POST /api/admin/uploads/images'],
+  ['File-signature check','Only JPG and PNG are accepted. The first bytes identify the real format, so a renamed .exe is rejected.','Every upload (ImageUploadValidator).'],
+  ['IFileStorage','Local disk today; Azure Blob or S3 later is one new class.','Save, copy, delete, list.'],
+  ['FileChangeSet','Files can’t join a database transaction, so files created during a failed save are removed.','Create product, add or delete images.']],
+ lanes:[['Admin · React','ui'],['Upload API','api'],['Disk · uploads/','ext'],['SQLite','db'],['Cleanup job','bg']],
+ steps:[
+  [0,1,'<code>POST /api/admin/uploads/images</code>','FormData, in batches of 5'],
+  [1,1,'Check extension, type, size, signature','every file checked before any is saved'],
+  [1,2,'Save uploads/temp/{random}.png','private, never served'],
+  [1,3,'INSERT TemporaryUploads','owner, expires in 24 h → ids returned'],
+  [0,0,'Preview, reorder, choose the main image','local object URLs; DELETE removes one'],
+  [0,1,'<code>POST /api/admin/products</code>','{ …, images: [{ uploadId, isPrimary }] }'],
+  [1,2,'Copy temp → uploads/products','recorded in a FileChangeSet'],
+  [1,3,'One transaction','product + image rows saved, upload rows deleted; failure deletes the copies'],
+  [4,2,'Hourly cleanup','expired uploads and stray files removed']],
+ hoodTitle:'Upload code, storage and screens',
+ hood:{
+  be:[['ProductImages/ProductImageControllers.cs','temporary uploads + images of an existing product'],['ProductImages/TemporaryUploadService.cs','upload, delete own upload, delete expired'],['ProductImages/ProductImageService.cs','StageUploadsAsync, SetPrimaryAsync, DeleteAsync'],['ProductImages/ImageUploadValidator.cs','extension + content type + magic bytes'],['Infrastructure/FileStorage/FileStorage.cs','LocalFileStorage, FileChangeSet, path-traversal guard'],['Extensions/WebApplicationExtensions.cs','UseProductImages serves only uploads/products']],
+  db:[['TemporaryUploads','owner, StorageKey, ContentType, SizeBytes, ExpiresAtUtc (a number)'],['ProductImages','Url, StorageKey, IsPrimary, SortOrder'],['IX_ProductImages_ProductId_Primary','unique where IsPrimary = 1: one main image'],['Users → TemporaryUploads','Cascade; at most 30 unsaved uploads per admin']],
+  bg:['TemporaryUploadCleanupTask runs inside MaintenanceWorker every 60 minutes.','Rows are deleted first, then files: a crash in between leaves only files, which the stray sweep catches next time.','Temporary files are deleted only after the product’s transaction commits.'],
+  fe:[['PendingImageUploader.jsx','new product: upload, preview, order, main image'],['ProductImageManager.jsx','edit page: add, make main, delete'],['imageUpload.js','JPG/PNG only: checkFiles() for instant feedback; uploadTemporary() in batches'],['api.js','FormData body: the browser sets the multipart boundary']]}},
+
+cart:{chapter:'Shopping cart',title:'One server cart for guests and customers',
+ lead:'Visitors fill a cart without an account. It survives refreshes, joins their account cart when they sign in, and stays in the browser when they sign out.',
+ tools:[
+  ['HttpOnly cookie','cart_guest: 256 random bits, SameSite=Lax, 30 days. Scripts can’t read it; only its SHA-256 hash is stored.','A guest’s first “Add to cart”.'],
+  ['CORS with credentials','The SPA (5173) may send cookies to the API (5249) only from listed origins.','fetch with credentials: "include".'],
+  ['CartOwnerResolver','The one place that decides: customer token, guest cookie or nobody.','Every cart endpoint.'],
+  ['Check constraint','The database rejects a cart with two owners or none.','CK_Carts_ExactlyOneOwner']],
+ lanes:[['Visitor · React','ui'],['CartController','api'],['CartOwnerResolver','svc'],['CartService','svc'],['SQLite','db']],
+ steps:[
+  [0,1,'<code>POST /api/cart/items</code>','{ productId, quantity }, no token'],
+  [1,2,'Resolve(mode: Create)','signed-in staff get 403: no cart'],
+  [2,0,'Set-Cookie cart_guest','HttpOnly · Lax · Path=/api · 30 days'],
+  [2,3,'CartOwner.ForGuest(sha256)','the service never sees HTTP'],
+  [3,4,'Transaction: find or create cart, add line','same product again → quantity grows, capped at stock'],
+  [3,4,'Price the lines from Products','OrderPricingService, never browser prices'],
+  [1,0,'<code>200</code> the whole cart, re-priced','notices such as “Only 3 available”'],
+  [0,1,'Sign in → guest cart merges','quantities added, gone products dropped']],
+ hoodTitle:'Cart code, constraints and the cleanup job',
+ hood:{
+  be:[['Features/Carts/CartController.cs','get, add, set quantity, remove, clear'],['Features/Carts/CartIdentity.cs','CartOwner, GuestCartCookie, CartOwnerResolver'],['Features/Carts/CartService.cs','rules, merge on sign-in, move on sign-out'],['Features/Carts/GuestCartCleanupTask.cs','deletes abandoned guest carts'],['Domain/Cart.cs','CartRules: 1000 per line, 100 products'],['Configurations/CartConfiguration.cs','the constraint and indexes']],
+  db:[['Carts','UserId or GuestTokenHash (exactly one), UpdatedAtUtc'],['Unique filtered indexes','one cart per customer, one per guest token'],['CartItems','unique (CartId, ProductId); Cascade from Carts and Products'],['No delivery fee here','it depends on the country, chosen at checkout']],
+  bg:['GuestCartCleanupTask deletes guest carts untouched for 30 days.','UpdatedAtUtc is stored as a number and indexed, so the cutoff runs in SQL.','A transaction takes SQLite’s write lock: two quick clicks run one after the other.','Sign-out moves (not copies) the cart to the guest cookie, so quantities never double.'],
+  fe:[['store.jsx','cart = the last server answer; reloads on sign-in and sign-out'],['CartPage.jsx','quantities, remove, notices'],['ProductCard.jsx · ProductDetailsPage.jsx','“Add to cart”'],['api.js','credentials: "include" sends the cookie to the other port']]}},
+
+checkout:{chapter:'Checkout & delivery',title:'Checkout: the server prices everything',
+ lead:'The customer picks a country, sees the fee and total, and places the order. The request carries an address and a payment method, never a price.',
+ tools:[
+  ['Idempotency key','The page creates a checkoutId (UUID); sending it twice returns the same order.','Double clicks, network retries.'],
+  ['DeliveryCountries table','Fees, free-delivery thresholds and estimates are data, not configuration.','Country picker and summary.'],
+  ['IDeliveryFeeCalculator','Checkout depends on an interface; new fee rules are a new class.','Summary and order.'],
+  ['Atomic stock UPDATE','UPDATE … WHERE StockQuantity >= qty: two orders can’t take the same unit.','Cash on delivery, at order time.']],
+ lanes:[['Customer · Checkout','ui'],['CheckoutController','api'],['CheckoutService','svc'],['Pricing · Delivery · Stock','svc'],['SQLite','db']],
+ steps:[
+  [0,1,'<code>GET /api/checkout/summary?country=EG</code>','called whenever the country changes'],
+  [1,0,'Fee + total','Egypt: EGP 75, free from EGP 3,000'],
+  [0,1,'<code>POST /api/checkout</code>','address, paymentMethod, card?, checkoutId'],
+  [2,4,'Order with this checkoutId already?','yes → return it; nothing new is created'],
+  [2,4,'BEGIN · read cart lines from the DB','the request has no items field'],
+  [2,3,'Quote prices · fee by country','a sold-out or hidden product stops here'],
+  [3,4,'Cash: take stock atomically','Confirmed + history + Pending COD payment'],
+  [2,4,'Save order · clear cart · queue email · COMMIT','card orders continue to payment'],
+  [1,0,'<code>201</code> order details','PaymentResultPage shows the outcome']],
+ hoodTitle:'Checkout code and the order snapshot',
+ hood:{
+  be:[['Features/Checkout/CheckoutController.cs','summary, checkout, pay · [Authorize(Roles = Customer)]'],['Features/Checkout/CheckoutService.cs','PlaceOrderAsync, GetSummaryAsync'],['Features/Checkout/OrderPricingService.cs','prices lines from the DB and flags issues'],['Features/Delivery/DeliveryFeeCalculator.cs','CountryDeliveryFeeCalculator'],['Features/Delivery/DeliveryController.cs','GET /api/delivery/countries (public)'],['Domain/DeliveryCountry.cs','seed: EG, SA, AE, KW, QA, JO']],
+  db:[['Orders','snapshot: Subtotal, DiscountTotal, DeliveryFee, Total, address, Country + CountryCode'],['OrderItems','snapshot: ProductName, OriginalUnitPrice, UnitPrice, LineTotal'],['IX_Orders_UserId_CheckoutId','unique where CheckoutId is set'],['DeliveryCountries','no foreign key from Orders: changing a fee never alters old orders']],
+  bg:['Order created, cart cleared and email queued commit together, or none of it happens.','The duplicate check runs again inside the transaction to catch two simultaneous requests.'],
+  fe:[['CheckoutPage.jsx','a new checkoutId when the page opens; country picker; live summary'],['CardFields.jsx · cardPayment.js','card form and quick checks'],['PaymentResultPage.jsx','success or failure screen'],['store.jsx','reloads the now-empty cart']]}},
+
+payments:{chapter:'Card payments',title:'Paying by card in three short steps',
+ lead:'A card payment never holds a database transaction while the gateway works, and can never charge the same order twice.',
+ tools:[
+  ['IPaymentGateway','The only code that talks to a payment provider; the mock reacts to test card numbers like a real sandbox.','After the order exists.'],
+  ['Filtered unique indexes','One Pending and one Succeeded payment per order, enforced by SQLite.','A second “Pay” click is refused.'],
+  ['Idempotency key per attempt','payment-{id} goes to the gateway, so a retried call can’t charge twice.','Every charge.'],
+  ['Timeout recovery','An attempt Pending for 10 minutes means the server stopped mid-payment.','The next attempt marks it Failed.']],
+ extra:'<div class="panel" style="padding:10px 12px;margin-top:10px"><p class="side-title" style="margin-bottom:6px">Mock test cards</p><table class="cards"><tr><td>4242 4242 4242 4242</td><td style="color:var(--teal)">succeeds</td></tr><tr><td>4000 0000 0000 0002</td><td>declined</td></tr><tr><td>4000 0000 0000 9995</td><td>insufficient funds</td></tr><tr><td>4000 0000 0000 0069</td><td>expired card</td></tr><tr><td>4000 0000 0000 0119</td><td>processing error</td></tr></table></div>',
+ lanes:[['Customer · React','ui'],['CheckoutService','svc'],['SQLite','db'],['Payment gateway','ext']],
+ steps:[
+  [1,2,'Step 1 · BEGIN','order Pending and unpaid; expire stale attempts; check stock'],
+  [1,2,'INSERT Payment (Pending, last 4) · COMMIT','the unique index blocks a parallel attempt'],
+  [1,3,'Step 2 · Charge(amount stored at checkout)','outside any transaction · key payment-{id}'],
+  [3,1,'Succeeded, or declined with a reason','“Your card has insufficient funds.”'],
+  [1,2,'Step 3 · declined → Payment Failed','order stays Pending; no stock taken'],
+  [1,2,'Success → BEGIN · take stock','payment + order Succeeded, Confirmed, history'],
+  [1,2,'Queue confirmation email · COMMIT','only a paid card order is confirmed'],
+  [1,0,'Order details with payment status','retry: POST /api/orders/{id}/payments']],
+ hoodTitle:'Payment code and the indexes that prevent double charges',
+ hood:{
+  be:[['Features/Checkout/CheckoutService.cs','ChargeAsync, StartAttemptAsync, CompleteAttemptAsync, RefundAsync'],['Infrastructure/Payments/PaymentGateway.cs','IPaymentGateway, MockPaymentGateway, PaymentOptions'],['Features/Checkout/CardDetails.cs','card checks; only the last 4 digits are kept'],['Domain/Payment.cs','PaymentMethod, PaymentStatus']],
+  db:[['Payments','Amount, PaymentStatus, CardLast4, FailureReason, GatewayReference'],['IX_Payments_OrderId_Pending','unique where status is Pending'],['IX_Payments_OrderId_Succeeded','unique where status is Succeeded'],['Orders.PaymentStatus','kept in step with the attempts']],
+  bg:['Three short transactions because SQLite has one writer: holding it during a slow gateway call would freeze every other write.','Sold out or cancelled while charging → stock rolled back, payment Refunded.','The mock gateway works only when Payments:MockGatewayEnabled is on (Development).'],
+  fe:[['CheckoutPage.jsx','sends the card with the order'],['RetryPayment.jsx','pay again after a decline'],['PaymentResultPage.jsx','clear success or failure screen'],['OrderDetailsPage.jsx','payment status on the order']]}},
+
+orders:{chapter:'Orders',title:'Moving an order through its statuses',
+ lead:'Admins and editors advance orders along the delivery path. Customers cancel while an order is Pending or Confirmed. Each move records history and its side effects in one transaction.',
+ tools:[
+  ['State machine','OrderStatusRules lists the allowed next statuses; anything else is a 409.','Staff status change, customer cancel.'],
+  ['Conditional update','The status changes only if it is still what was read: two staff members can’t both apply a change.','Every transition.'],
+  ['Compensations','Cancelling returns held stock, refunds a card, cancels a cash payment.','Cancel.'],
+  ['Scoped queries','A customer’s queries filter by their id from the token: someone else’s order is a 404.','Get and cancel.']],
+ lanes:[['Customer / Staff','ui'],['OrdersController','api'],['OrderService','svc'],['SQLite','db']],
+ steps:[
+  [0,1,'<code>POST /api/orders/{id}/cancel</code>','staff: PUT /api/admin/orders/{id}/status'],
+  [1,2,'CancelByCustomerAsync(userId from token, id)','the URL id can’t reach another customer’s order'],
+  [2,3,'Load WHERE Id AND UserId','not found → 404'],
+  [2,2,'Is the transition allowed?','customers: Pending or Confirmed only'],
+  [2,3,'BEGIN · conditional status UPDATE','fails if someone changed it first'],
+  [2,3,'Return stock · refund · history row','ChangedByUserId recorded'],
+  [2,3,'Queue cancellation email · COMMIT','Out for delivery queues its email the same way'],
+  [1,0,'Order + next allowed statuses','the UI shows only valid buttons']],
+ hoodTitle:'Order statuses, code and screens',
+ hoodExtra:'<div class="scroll-x r"><div class="sm"><div class="st" style="--c:var(--subtle)">Pending<small>card unpaid</small></div><div class="st" style="--c:var(--accent)">Confirmed<small>stock held</small></div><div class="st" style="--c:var(--accent)">Preparing</div><div class="st" style="--c:var(--sky)">Shipped</div><div class="st" style="--c:var(--sky)">Out for delivery<small>customer emailed</small></div><div class="st last" style="--c:var(--teal)">Delivered<small>COD paid</small></div><div class="cx-mark">↓ customer · staff</div><div class="cx-mark">↓ customer · staff</div><div class="cx-mark">↓ staff</div><div></div><div></div><div></div><div class="st cx">Cancelled<small>stock returned · card refunded</small></div></div></div>',
+ hood:{
+  be:[['Features/Orders/OrdersController.cs','customer: list, details, cancel'],['Features/Orders/AdminOrdersController.cs','admins and editors (OrderManagers): list, details, status'],['Features/Orders/OrderService.cs','ChangeStatusAsync with every side effect'],['Domain/OrderStatusHistory.cs','OrderStatusRules: DeliveryPath, transitions, HoldsStock']],
+  db:[['Orders.OrderStatus','stored as text, indexed for the admin filter'],['OrderStatusHistory','a row per change; Cascade from Orders'],['Payments','Refunded, Cancelled, or Succeeded when COD is delivered']],
+  bg:['Stock is held only from Confirmed on; a Pending card order never took any.','Cash on delivery counts as revenue once the order is Delivered.','Out for delivery and Cancelled queue the customer’s email in the same transaction.'],
+  fe:[['OrdersPage.jsx · OrderDetailsPage.jsx','order history and delivery tracker'],['OrderParts.jsx · orderStatus.js','status labels and tracker steps'],['AdminOrdersPage.jsx · AdminOrderDetailsPage.jsx','filter by status, move to the next status']]}},
+
+email:{chapter:'Email notifications',title:'The email rides along with the change it reports',
+ lead:'Registration, order confirmation, out for delivery, cancellation and staff invitations each add a row to EmailOutbox inside their own transaction. A background worker sends it afterwards.',
+ tools:[
+  ['Transactional outbox','The email row commits with the business change: it exists only if the change does, and waits out SMTP outages.','Every business email.'],
+  ['BackgroundService','A hosted worker sends outside the request, so no customer waits for SMTP.','Every 10 seconds.'],
+  ['MailKit 5','Modern, maintained SMTP client for .NET.','Only in SmtpEmailSender.'],
+  ['Mailpit','Local SMTP server with a web inbox; nothing reaches real people.','Development: SMTP :1025, inbox :8025.'],
+  ['Embedded HTML templates','Compiled into the .dll. {{Name}} is HTML-encoded; {{{Name}}} is server-built HTML.','Each email + a plain-text copy.']],
+ lanes:[['Business service','svc'],['NotificationEmails','svc'],['SQLite · EmailOutbox','db'],['EmailOutboxWorker','bg'],['SMTP · Mailpit','ext']],
+ steps:[
+  [0,2,'BEGIN · save the change','e.g. the order becomes Confirmed'],
+  [0,1,'QueueOrderConfirmationAsync(orderId)','called inside the transaction'],
+  [1,1,'Transaction open? Key already queued?','none → exception; same key → skip'],
+  [1,2,'Read the order back · render · INSERT','status Pending, due now'],
+  [0,2,'COMMIT','change and email saved together'],
+  [3,2,'Every 10 s: due Pending rows, 20 max','uses index (Status, NextAttemptAtUtc)'],
+  [3,4,'MailKit sends HTML + text','from “Atelier”'],
+  [3,2,'Mark Sent, or retry in 1, 2, 4, 8, 16 min','after 6 attempts → Failed']],
+ hoodTitle:'Email code, the outbox table and the worker',
+ hood:{
+  be:[['Features/Notifications/NotificationEmails.cs','which email, when, with which data and dedup key'],['Infrastructure/Email/EmailTemplateRenderer.cs','fills templates in one pass; builds the text copy'],['Infrastructure/Email/EmailOutboxWorker.cs','EmailOutboxProcessor + the hosted worker'],['Infrastructure/Email/SmtpEmailSender.cs','IEmailSender implemented with MailKit'],['Infrastructure/Email/EmailOptions.cs','Enabled, SMTP, sender, StorefrontUrl, outbox settings'],['Infrastructure/Email/Templates/*.html','_Layout, Welcome, OrderConfirmation, OrderItemRow, OrderOutForDelivery, OrderCancellation, StaffInvitation']],
+  db:[['EmailOutbox','Type, DeduplicationKey, ToAddress, Subject, HtmlBody, TextBody, Status, Attempts, NextAttemptAtUtc, LastError, SentAtUtc'],['Unique DeduplicationKey','welcome:{userId} · order-confirmation:{orderId} · order-out-for-delivery:{orderId} · order-cancellation:{orderId}'],['Index (Status, NextAttemptAtUtc)','what the worker queries']],
+  bg:['A fresh DI scope and DbContext every round.','Saved after each message: a crash re-sends at most one.','Email:Enabled = false → emails queue but aren’t sent.','A template bug is logged and skipped; it never fails the order.'],
+  fe:[['No email endpoint','emails are side effects of register, checkout, payment, order status changes and staff creation'],['Links in emails','/orders/{id} and /set-password?user&amp;token open React pages'],['Mailpit inbox','http://localhost:8025 in development']]}},
+
+admin:{chapter:'Admin dashboard & users',title:'Role-based access, enforced on the server',
+ lead:'Admins see revenue, orders and users. Editors manage the catalog and the orders, without revenue, customers or users. Customers never reach the dashboard. Changing someone’s role signs them out at once.',
+ tools:[
+  ['[Authorize(Roles = …)]','Every endpoint declares who may call it; hiding a button is only a convenience.','Admin, or CatalogManagers / OrderManagers = "Admin,Editor".'],
+  ['Security stamp','A new stamp makes the user’s current token fail on the next request.','Role change, deactivation. (The email is fixed after creation.)'],
+  ['Aggregate queries','Each dashboard number is one small query.','/api/admin/stats and /stats/catalog.']],
+ extra:'<div class="panel" style="padding:10px 12px;margin-top:10px"><table class="mx"><tr><th></th><th>Admin</th><th>Editor</th><th>Customer</th></tr><tr><td>Storefront &amp; cart</td><td class="n">✕</td><td class="n">✕</td><td class="y">✓</td></tr><tr><td>Products &amp; categories</td><td class="y">✓</td><td class="y">✓</td><td class="n">✕</td></tr><tr><td>Orders</td><td class="y">✓</td><td class="y">✓</td><td class="p">own only</td></tr><tr><td>Revenue &amp; customers</td><td class="y">✓</td><td class="n">✕</td><td class="n">✕</td></tr><tr><td>Users</td><td class="y">✓</td><td class="n">✕</td><td class="n">✕</td></tr></table></div>',
+ lanes:[['Admin · React','ui'],['AdminUsersController','api'],['UserManagementService','svc'],['Identity · SQLite','db'],['Affected user','ui']],
+ steps:[
+  [0,1,'<code>PUT /api/admin/users/{id}/role</code>','{ role: "Editor" }'],
+  [1,1,'[Authorize(Roles = Admin)]','editors and customers get 403'],
+  [1,2,'ChangeRoleAsync(adminId from token, id, role)',''],
+  [2,2,'Business rules','staff roles only · no self-demotion · one active admin stays'],
+  [2,3,'BEGIN · replace role link · new stamp · COMMIT',''],
+  [4,1,'Next request with the old token','OnTokenValidated: stamp mismatch'],
+  [1,4,'<code>401</code> → signed out','store.jsx onUnauthorized handler']],
+ hoodTitle:'Admin code, access rules and screens',
+ hood:{
+  be:[['Features/Admin/AdminUsersController.cs','users, roles, status, invitation'],['Features/Admin/UserManagementService.cs','rules + one query for users, role names and order counts'],['Features/Admin/AdminDashboard.cs','stats service and controller'],['Infrastructure/Persistence/Seeding/','RoleSeeder always; DevelopmentAdminSeeder in Development']],
+  db:[['AspNetUsers.IsActive','deactivated users can’t sign in or use old tokens'],['AspNetUserRoles','one role per user, replaced in a transaction'],['Revenue','orders whose payment Succeeded, refunds excluded; summed in memory because SQLite decimals are TEXT']],
+  bg:['Roles are seeded at every start-up.','The dev admin admin@ecommerce.local is created in Development.'],
+  fe:[['AdminLayout.jsx','navigation per role'],['RequireStaff.jsx','sends non-staff away from /admin'],['AdminOverviewPage.jsx','admin stats, or orders and catalog health for editors'],['AdminUsersPage.jsx · AdminUserFormPage.jsx · roles.js','user management']]}},
+};
+
+const TREE = [
+ ['d','Backend/ECommerce.Api/'],
+ ['f','  Program.cs','              composition root + middleware order'],
+ ['d','  Extensions/','             AddFeatures(), AddInfrastructure(), AddIdentityAndJwt()'],
+ ['d','  Domain/','                 entities + pure rules (pricing, status transitions)'],
+ ['d','  Features/'],
+ ['d','    Auth/','               register, sign-in, invitations, JWT'],
+ ['d','    Carts/','              server cart, guest cookie, cleanup'],
+ ['d','    Catalog/','            products, categories, inventory'],
+ ['d','    Checkout/','           checkout, pricing, card payments'],
+ ['d','    Delivery/','           countries and fees'],
+ ['d','    Orders/','             customer + admin orders, statuses'],
+ ['d','    ProductImages/','      temporary uploads, attach, cleanup'],
+ ['d','    Notifications/','      which emails to queue'],
+ ['d','    Admin/','              users and dashboard stats'],
+ ['d','  Infrastructure/'],
+ ['d','    Persistence/','        DbContext, configurations, seeding'],
+ ['d','    Email/','              templates, renderer, SMTP, outbox worker'],
+ ['d','    FileStorage/ · Payments/ · BackgroundJobs/'],
+ ['d','  Common/','                 ProblemDetails, validation, JSON converters'],
+ ['d','  Migrations/','             10 EF Core migrations'],
+ ['d','frontend/src/'],
+ ['f','  api.js · store.jsx · router.jsx · useApiQuery.js'],
+ ['d','  pages/ · components/ · components/ui/ · styles/'],
+];
+
+/* ER diagram data */
+const ER_COLORS = {id:'#a68cff',cat:'#8cc8f0',cart:'#4fd1b5',ord:'#6687ff',ops:'#f2b84f'};
+const ER_TABLES = [
+ ['AspNetRoles','id',20,20,[['Id','PK'],['Name','UQ']]],
+ ['AspNetUserRoles','id',20,130,[['UserId','FK'],['RoleId','FK']]],
+ ['AspNetUsers','id',20,240,[['Id (Guid)','PK'],['Email','UQ'],['DisplayName',''],['IsActive',''],['MustChangePassword',''],['SecurityStamp',''],['LockoutEnd','']]],
+ ['TemporaryUploads','ops',20,460,[['Id (Guid)','PK'],['UploadedByUserId','FK'],['StorageKey',''],['ExpiresAtUtc','IX']]],
+ ['Carts','cart',330,20,[['Id','PK'],['UserId','FK·UQ'],['GuestTokenHash','UQ'],['UpdatedAtUtc','IX']]],
+ ['CartItems','cart',330,180,[['Id','PK'],['CartId','FK'],['ProductId','FK'],['Quantity','']]],
+ ['Orders','ord',330,340,[['Id','PK'],['UserId','FK'],['CheckoutId','UQ'],['OrderStatus','IX'],['PaymentStatus',''],['PaymentMethod',''],['Subtotal · Total',''],['DeliveryFee',''],['CountryCode','']]],
+ ['Categories','cat',640,20,[['Id','PK'],['Name (NOCASE)','UQ']]],
+ ['Products','cat',640,140,[['Id','PK'],['CategoryId','FK'],['Name','IX'],['Price · Discount',''],['FinalPrice (int)','IX'],['StockQuantity',''],['IsActive','IX']]],
+ ['OrderItems','ord',640,360,[['Id','PK'],['OrderId','FK'],['ProductId','FK'],['ProductName',''],['UnitPrice · Qty · Line','']]],
+ ['DeliveryCountries','ops',640,545,[['CountryCode','PK'],['Fee',''],['FreeDeliveryThreshold','']]],
+ ['ProductImages','cat',950,20,[['Id','PK'],['ProductId','FK'],['Url · StorageKey',''],['IsPrimary','UQ*'],['SortOrder','']]],
+ ['Payments','ord',950,200,[['Id','PK'],['OrderId','FK'],['PaymentStatus','UQ*'],['Amount',''],['CardLast4',''],['GatewayReference','']]],
+ ['OrderStatusHistory','ord',950,390,[['Id','PK'],['OrderId','FK'],['Status',''],['ChangedAtUtc',''],['ChangedByUserId','']]],
+ ['EmailOutbox','ops',950,556,[['Id','PK'],['DeduplicationKey','UQ'],['Status · Attempts','IX'],['NextAttemptAtUtc','IX']]],
+];
+const ER_LINKS = [
+ ['AspNetRoles','AspNetUserRoles','M130,98 L130,130','1 : N'],
+ ['AspNetUsers','AspNetUserRoles','M130,240 L130,208','1 : N'],
+ ['AspNetUsers','TemporaryUploads','M130,413 L130,460','1 : N · cascade'],
+ ['AspNetUsers','Carts','M250,280 C290,280 290,78 330,78','1 : 0..1'],
+ ['AspNetUsers','Orders','M250,380 C290,380 290,440 330,440','1 : N · restrict'],
+ ['Carts','CartItems','M440,136 L440,180','1 : N'],
+ ['Products','CartItems','M640,200 C595,200 595,240 550,240','1 : N'],
+ ['Categories','Products','M750,98 L750,140','1 : N · restrict'],
+ ['Products','ProductImages','M860,190 C905,190 905,88 950,88','1 : N'],
+ ['Products','OrderItems','M750,313 L750,360','1 : N · restrict'],
+ ['Orders','OrderItems','M550,430 L640,430','1 : N'],
+ ['Orders','Payments','M550,375 C590,375 600,336 640,336 L900,336 C925,336 925,280 950,280','1 : N · restrict'],
+ ['Orders','OrderStatusHistory','M550,520 L900,520 C925,520 925,460 950,460','1 : N'],
+ ['Orders','DeliveryCountries','M550,540 C595,540 595,592 640,592','copies code + fee','copy'],
+];
+
+/* ================= builders ================= */
+const esc = s => s;
+function toolCard([name,c,why,when]){
+  return `<div class="panel tool r" style="--c:${c}"><span class="tn">${name}</span><p><b>Why</b>${why}</p><p><b>When</b>${when}</p></div>`;
+}
+document.getElementById('toolsBackend').innerHTML = TOOLS_BACKEND.map(toolCard).join('');
+document.getElementById('toolsFrontend').innerHTML = TOOLS_FRONTEND.map(toolCard).join('');
+
+document.getElementById('tree').innerHTML = TREE.map(([k,a,b],j)=>
+  `<span class="tl" style="--j:${j}"><span class="${k}">${a}</span>${b?`<span class="c">${b}</span>`:''}</span>`).join('\n');
+
+function seqHTML(f){
+  const n = f.lanes.length, col = k => LANE[f.lanes[k][1]];
+  let h = `<div class="seq-scroll"><div class="seq play" style="--n:${n}"><div class="seq-head">`;
+  h += f.lanes.map(([name,k])=>`<div class="lane" style="--c:${LANE[k]}">${name}</div>`).join('');
+  h += `</div><div class="seq-body">`;
+  h += f.lanes.map(([,k],i)=>`<span class="lifeline" style="left:${(i+.5)/n*100}%;--c:${LANE[k]}"></span>`).join('');
+  f.steps.forEach(([a,b,label,sub],i)=>{
+    const lo = Math.min(a,b), hi = Math.max(a,b), self = a===b;
+    const gc = self ? `${a+1} / ${a+2}` : `${lo+1} / ${hi+2}`;
+    h += `<div class="seq-row${self?' self':''}" style="--d:${i}">`;
+    h += `<div class="seq-label" style="grid-column:${gc};--c:${col(a)}"><span class="num">${i+1}</span>${label}${sub?`<small>${sub}</small>`:''}</div>`;
+    if(!self) h += `<div class="seq-arrow ${a<b?'r':'l'}" style="left:${(lo+.5)/n*100}%;width:${(hi-lo)/n*100}%;--c1:${col(a)};--c2:${col(b)}"><i class="dot"></i></div>`;
+    h += `</div>`;
+  });
+  return h + `</div></div></div>`;
+}
+
+function flowSlide(f){
+  const tools = f.tools.map(([n,why,when])=>`<div class="panel tl-item r"><span class="tn">${n}</span><p><b>Why</b>${why}</p><p><b>When</b>${when}</p></div>`).join('');
+  return `<div class="wrap"><div class="head"><div class="head-top"><p class="eyebrow r">${f.chapter} · tools and flow</p>${BACK}</div><h2 class="title r">${f.title}</h2><p class="lead r">${f.lead}</p></div>
+  <div class="flow-grid"><div><p class="side-title r">Tools used, and why</p><div class="tools-list">${tools}</div>${f.extra?`<div class="r">${f.extra}</div>`:''}</div>
+  <div class="panel seq-card r"><p class="side-title">Workflow · ${f.steps.length} steps <button class="btn replay" type="button">↻ Replay</button></p>${seqHTML(f)}</div></div></div>`;
+}
+
+function hoodSlide(f){
+  const P = [['Backend files','be','var(--accent)','BE'],['Database','db','var(--teal)','DB'],['In the background','bg','var(--amber)','BG'],['Frontend ↔ backend','fe','var(--sky)','FE']];
+  const panels = P.map(([t,key,c,ico])=>{
+    const items = f.hood[key].map(it => Array.isArray(it)
+      ? `<li><span class="k">${it[0]}</span>${it[1]}</li>` : `<li class="plain">${it}</li>`).join('');
+    return `<div class="panel hp r" style="--c:${c}"><h3><span class="ico">${ico}</span>${t}</h3><ul>${items}</ul></div>`;
+  }).join('');
+  return `<div class="wrap"><div class="head"><div class="head-top"><p class="eyebrow r">${f.chapter} · under the hood</p>${BACK}</div><h2 class="title r">${f.hoodTitle}</h2></div>${f.hoodExtra||''}<div class="hood">${panels}</div></div>`;
+}
+
+document.querySelectorAll('section[data-feature]').forEach(s=>{
+  const key = s.dataset.feature, f = FEATURES[key], part = s.dataset.part;
+  s.id = `${key}-${part}`;
+  s.dataset.chapter = f.chapter;
+  s.dataset.title = part === 'flow' ? `${f.chapter}: flow` : `${f.chapter}: under the hood`;
+  s.innerHTML = part === 'flow' ? flowSlide(f) : hoodSlide(f);
+});
+
+/* feature links on agenda */
+const featureSlides = f => [...document.querySelectorAll('.slide')].filter(s=>s.dataset.chapter===f.chapter);
+const strip = html => html.replace(/<[^>]+>/g,'');
+document.getElementById('featureIndex').innerHTML = Object.entries(FEATURES).map(([k,f],i)=>{
+  const [c, blurb] = FEATURE_CARDS[k], own = featureSlides(f);
+  const tags = f.tools.slice(0,3).map(t=>`<span>${strip(t[0])}</span>`).join('');
+  return `<button class="panel fi r" type="button" data-go="${own[0].id}" style="--c:${c}">
+    <span class="n">${String(i+1).padStart(2,'0')}</span><span class="fi-title">${f.chapter}</span>
+    <span class="fi-blurb">${blurb}</span><span class="tags">${tags}</span>
+    <span class="go"><span>${own.length} slides</span><b>Open →</b></span></button>`;
+}).join('');
+document.getElementById('featLinks').innerHTML = Object.values(FEATURES)
+  .map(f=>`<button class="chip" type="button" data-go="${featureSlides(f)[0].id}" style="--c:var(--accent)"><i></i>${f.chapter}</button>`).join('');
+
+/* ER diagram */
+(function buildER(){
+  const RH = 19, HD = 32, W = 220;
+  let s = `<svg class="diagram er" id="er" viewBox="0 0 1200 690" role="img" aria-label="Entity relationship diagram of the store database">`;
+  ER_LINKS.forEach(([a,b,d,lbl,kind],i)=>{
+    s += kind
+      ? `<path id="erl${i}" class="link copy" data-a="${a}" data-b="${b}" d="${d}"/>`
+      : `<path id="erl${i}" class="link draw" pathLength="1" style="--i:${i+4}" data-a="${a}" data-b="${b}" d="${d}"/>`;
+  });
+  ER_LINKS.forEach(([a,b,,lbl],i)=> s += `<text class="lbl" data-a="${a}" data-b="${b}" data-for="erl${i}">${lbl}</text>`);
+  ER_TABLES.forEach(([name,grp,x,y,cols],i)=>{
+    const h = HD + cols.length*RH + 8, c = ER_COLORS[grp];
+    s += `<g class="card node" data-t="${name}" style="--i:${i};--c:${c}" tabindex="0" role="button" aria-label="${name}">
+      <rect class="bgc" x="${x}" y="${y}" width="${W}" height="${h}" rx="10"/>
+      <rect class="hd" x="${x+1}" y="${y+1}" width="${W-2}" height="${HD-4}" rx="9"/>
+      <text class="name" x="${x+12}" y="${y+20}">${name}</text>`;
+    cols.forEach(([cn,tag],j)=>{
+      const yy = y + HD + 12 + j*RH;
+      s += `<text class="col" x="${x+12}" y="${yy}">${cn}</text>${tag?`<text class="tag" x="${x+W-10}" y="${yy}" text-anchor="end">${tag}</text>`:''}`;
+    });
+    s += `</g>`;
+  });
+  [0,4,10,11].forEach(i=> s += `<circle class="packet" r="3.5" fill="#8cc8f0" style="color:#8cc8f0"><animateMotion dur="${3+i%3}s" repeatCount="indefinite"><mpath href="#erl${i}"/></animateMotion></circle>`);
+  s += `<text class="lbl" x="1070" y="684" text-anchor="middle">queue · no foreign keys</text></svg>`;
+  document.getElementById('erHost').innerHTML = s;
+  const svg = document.getElementById('er');
+  svg.querySelectorAll('text.lbl[data-for]').forEach(t=>{
+    const p = document.getElementById(t.dataset.for), L = p.getTotalLength(), pt = p.getPointAtLength(L/2);
+    const vertical = /^M(\d+),\d+ L\1,/.test(p.getAttribute('d'));
+    t.setAttribute('x', pt.x + (vertical ? 8 : 0)); t.setAttribute('y', pt.y + (vertical ? 4 : -6));
+    if(!vertical) t.setAttribute('text-anchor','middle');
+  });
+  const focus = name => {
+    svg.classList.toggle('focus', !!name);
+    svg.querySelectorAll('.hl').forEach(e=>e.classList.remove('hl'));
+    if(!name) return;
+    svg.querySelectorAll('.link,.lbl[data-a]').forEach(e=>{
+      if(e.dataset.a===name||e.dataset.b===name){
+        e.classList.add('hl');
+        [e.dataset.a,e.dataset.b].forEach(n=>svg.querySelector(`.card[data-t="${n}"]`).classList.add('hl'));
+      }
+    });
+    svg.querySelector(`.card[data-t="${name}"]`).classList.add('hl');
+  };
+  svg.querySelectorAll('.card').forEach(g=>{
+    g.addEventListener('mouseenter',()=>focus(g.dataset.t));
+    g.addEventListener('mouseleave',()=>focus(null));
+    g.addEventListener('focus',()=>focus(g.dataset.t));
+    g.addEventListener('blur',()=>focus(null));
+    g.addEventListener('click',e=>{e.stopPropagation();focus(svg.classList.contains('focus')&&g.classList.contains('hl')&&g.dataset.t===svg._cur?null:g.dataset.t);svg._cur=g.dataset.t;});
+  });
+})();
+
+/* ================= deck engine ================= */
+const slides = [...document.querySelectorAll('.slide')];
+slides.forEach(s=>{ s.querySelectorAll('.r,.pop').forEach((el,i)=>{ if(!el.style.getPropertyValue('--i')) el.style.setProperty('--i', i); }); });
+document.querySelectorAll('.term').forEach(t=>t.querySelectorAll('.ln').forEach((l,j)=>l.style.setProperty('--j', j)));
+
+let cur = -1;
+const $ = id => document.getElementById(id);
+const menu = $('menu');
+
+$('menuList').innerHTML = slides.map((s,i)=>`<button type="button" data-idx="${i}"><span class="no">${String(i+1).padStart(2,'0')}</span><span class="tt">${s.dataset.title}</span><span class="cc">${s.dataset.chapter}</span></button>`).join('');
+
+function countUp(slide){
+  slide.querySelectorAll('[data-count]').forEach(el=>{
+    const target = +el.dataset.count, t0 = performance.now(), dur = 1300;
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){ el.textContent = target; return; }
+    const tick = now => { const p = Math.min(1,(now-t0)/dur), e = 1-Math.pow(1-p,3); el.textContent = Math.round(target*e); if(p<1) requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+}
+
+function go(n, fromHash){
+  n = Math.max(0, Math.min(slides.length-1, n));
+  if(n === cur) return;
+  slides.forEach((s,i)=>{
+    s.classList.toggle('active', i===n);
+    s.classList.toggle('before', i<n);
+    s.setAttribute('aria-hidden', i===n ? 'false' : 'true');
+    if(i!==n) s.inert = true; else s.inert = false;
+  });
+  cur = n;
+  const s = slides[n];
+  s.scrollTop = 0;
+  $('prog').style.width = `${(n+1)/slides.length*100}%`;
+  $('count').textContent = `${n+1} / ${slides.length}`;
+  $('chap').textContent = `${s.dataset.chapter} · ${s.dataset.title}`;
+  $('prevBtn').disabled = n===0; $('nextBtn').disabled = n===slides.length-1;
+  document.querySelectorAll('#menuList button').forEach((b,i)=>b.classList.toggle('cur', i===n));
+  countUp(s);
+  if(!fromHash){ try{ history.replaceState(null,'','#'+s.id); }catch(e){ try{ location.hash = s.id; }catch(_){} } }
+}
+const idxOf = id => slides.findIndex(s=>s.id===id);
+function fromHash(){ const i = idxOf(decodeURIComponent((location.hash||'').slice(1))); return i<0 ? 0 : i; }
+
+function replay(){
+  slides[cur].querySelectorAll('.seq').forEach(q=>{ q.classList.remove('play'); void q.offsetWidth; q.classList.add('play'); });
+}
+document.addEventListener('click', e=>{
+  const g = e.target.closest('[data-go]'); if(g){ const i = idxOf(g.dataset.go); if(i>=0) go(i); return; }
+  if(e.target.closest('.replay')) replay();
+  const m = e.target.closest('#menuList button'); if(m){ toggleMenu(false); go(+m.dataset.idx); }
+});
+$('prevBtn').onclick = ()=>go(cur-1);
+$('nextBtn').onclick = ()=>go(cur+1);
+$('menuBtn').onclick = ()=>toggleMenu(true);
+$('menuClose').onclick = ()=>toggleMenu(false);
+function toggleMenu(open){ menu.hidden = !open; if(open){ const b = menu.querySelector('button.cur'); (b||$('menuClose')).focus(); } }
+function fullscreen(){
+  try{
+    if(document.fullscreenElement) document.exitFullscreen?.().catch(()=>{});
+    else document.documentElement.requestFullscreen?.().catch(()=>{});
+  }catch(e){}
+}
+$('fsBtn').onclick = fullscreen;
+
+document.addEventListener('keydown', e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey) return;
+  if(!menu.hidden){ if(e.key==='Escape'||e.key==='m'||e.key==='M'){ e.preventDefault(); toggleMenu(false);} return; }
+  const k = e.key;
+  if(k==='ArrowRight'||k==='PageDown'||(k===' '&&!e.target.closest('button'))){ e.preventDefault(); go(cur+1); }
+  else if(k==='ArrowLeft'||k==='PageUp'){ e.preventDefault(); go(cur-1); }
+  else if(k==='Home'){ go(0); } else if(k==='End'){ go(slides.length-1); }
+  else if(k==='m'||k==='M'){ toggleMenu(true); }
+  else if(k==='r'||k==='R'){ replay(); }
+  else if(k==='f'||k==='F'){ fullscreen(); }
+});
+let tx=0, ty=0;
+document.addEventListener('touchstart', e=>{ tx=e.touches[0].clientX; ty=e.touches[0].clientY; }, {passive:true});
+document.addEventListener('touchend', e=>{
+  if(!menu.hidden) return;
+  const dx = e.changedTouches[0].clientX-tx, dy = e.changedTouches[0].clientY-ty;
+  if(e.target.closest('.scroll-x,.seq-scroll')) return;
+  if(Math.abs(dx)>70 && Math.abs(dy)<50) go(cur + (dx<0?1:-1));
+}, {passive:true});
+window.addEventListener('hashchange', ()=>go(fromHash(), true));
+
+go(fromHash(), true);
+
+/* ================= ambient network ================= */
+(function(){
+  const c = $('bg'), ctx = c.getContext('2d');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W, H, pts = [], dpr = Math.min(2, window.devicePixelRatio||1);
+  function size(){
+    W = c.clientWidth; H = c.clientHeight; c.width = W*dpr; c.height = H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+    const n = Math.round(Math.min(70, W*H/26000));
+    pts = Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.25,vy:(Math.random()-.5)*.25,r:Math.random()*1.6+.6}));
+  }
+  function frame(){
+    ctx.clearRect(0,0,W,H);
+    for(const p of pts){ p.x+=p.vx; p.y+=p.vy; if(p.x<0||p.x>W) p.vx*=-1; if(p.y<0||p.y>H) p.vy*=-1; }
+    for(let i=0;i<pts.length;i++) for(let j=i+1;j<pts.length;j++){
+      const a=pts[i], b=pts[j], d=Math.hypot(a.x-b.x,a.y-b.y);
+      if(d<150){ ctx.strokeStyle=`rgba(140,200,240,${(1-d/150)*.12})`; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke(); }
+    }
+    for(const p of pts){ ctx.fillStyle='rgba(140,200,240,.45)'; ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,Math.PI*2); ctx.fill(); }
+    if(!still && !document.hidden) requestAnimationFrame(frame);
+  }
+  size(); frame();
+  addEventListener('resize', ()=>{ size(); if(still) frame(); });
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && !still) requestAnimationFrame(frame); });
+})();
+</script>

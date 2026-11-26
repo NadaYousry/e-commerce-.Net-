@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using ECommerce.Api.Common;
 using ECommerce.Api.Domain;
 using ECommerce.Api.Features.Auth;
+using ECommerce.Api.Features.Notifications;
 using ECommerce.Api.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -17,9 +18,11 @@ public sealed record AdminUserResponse(
     IReadOnlyList<string> Roles,
     bool IsActive,
     DateTimeOffset CreatedAtUtc,
-    int OrderCount);
+    int OrderCount,
+    bool InvitationPending);
 
-public sealed record RoleResponse(Guid Id, string Name, int UserCount);
+/// <param name="IsAssignable">True for staff roles: the only roles an admin can create users with or switch staff to.</param>
+public sealed record RoleResponse(Guid Id, string Name, int UserCount, bool IsAssignable);
 
 public sealed record CreateUserRequest
 {
@@ -38,10 +41,11 @@ public sealed record CreateUserRequest
     [StringLength(100, MinimumLength = ValidationRules.PasswordMinLength, ErrorMessage = "Password must be between 8 and 100 characters.")]
     public string Password { get; set; } = string.Empty;
 
-    // Checked against the AspNetRoles table, not a hard-coded list.
+    // Checked against the AspNetRoles table, and must be a staff role (Admin or Editor):
+    // customers create their own accounts through public registration.
     [Required(ErrorMessage = "Role is required.")]
     [StringLength(64)]
-    public string Role { get; set; } = AppRoles.Customer;
+    public string Role { get; set; } = AppRoles.Editor;
 }
 
 public sealed record UpdateUserRequest
@@ -50,17 +54,14 @@ public sealed record UpdateUserRequest
     [StringLength(60, MinimumLength = 2, ErrorMessage = "Display name must be between 2 and 60 characters.")]
     public string DisplayName { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "Email is required.")]
-    [StringLength(256, ErrorMessage = "Email must be 256 characters or fewer.")]
-    [RegularExpression(ValidationRules.EmailPattern, ErrorMessage = "Enter a valid email address, e.g. name@example.com.")]
-    public string Email { get; set; } = string.Empty;
+    // No Email here: an account's email (also its sign-in name) can't be changed after it is created.
 }
 
 public sealed record UpdateUserRoleRequest
 {
     [Required(ErrorMessage = "Role is required.")]
     [StringLength(64)]
-    public string Role { get; set; } = AppRoles.Customer;
+    public string Role { get; set; } = AppRoles.Editor;
 }
 
 public sealed record UpdateUserStatusRequest(bool IsActive);
@@ -69,7 +70,12 @@ public interface IUserManagementService
 {
     Task<IReadOnlyList<AdminUserResponse>> ListAsync(string? search, string? role);
     Task<AdminUserResponse?> GetAsync(Guid id);
-    Task<AdminUserResponse> CreateAsync(CreateUserRequest request);
+    /// <summary>Creates a staff account with a temporary password and emails the user an invitation.</summary>
+    Task<AdminUserResponse> CreateAsync(Guid currentUserId, CreateUserRequest request);
+
+    /// <summary>Emails a fresh invitation link to a staff user who hasn't set their password yet. Older links stop working.</summary>
+    Task<AdminUserResponse> ResendInvitationAsync(Guid currentUserId, Guid id);
+
     Task<AdminUserResponse> UpdateDetailsAsync(Guid id, UpdateUserRequest request);
     Task<AdminUserResponse> ChangeRoleAsync(Guid currentUserId, Guid id, string role);
     Task<AdminUserResponse> SetActiveAsync(Guid currentUserId, Guid id, bool isActive);
@@ -79,7 +85,8 @@ public interface IUserManagementService
 public sealed class UserManagementService(
     ECommerceDbContext dbContext,
     UserManager<ApplicationUser> userManager,
-    RoleManager<IdentityRole<Guid>> roleManager) : IUserManagementService
+    RoleManager<IdentityRole<Guid>> roleManager,
+    INotificationEmails notificationEmails) : IUserManagementService
 {
     public async Task<IReadOnlyList<AdminUserResponse>> ListAsync(string? search, string? role)
     {
@@ -110,9 +117,9 @@ public sealed class UserManagementService(
         return row is null ? null : ToResponse(row);
     }
 
-    public async Task<AdminUserResponse> CreateAsync(CreateUserRequest request)
+    public async Task<AdminUserResponse> CreateAsync(Guid currentUserId, CreateUserRequest request)
     {
-        var role = await FindRoleAsync(request.Role);
+        var role = await FindStaffRoleAsync(request.Role);
         var email = request.Email.Trim();
 
         if (await userManager.FindByEmailAsync(email) is not null)
@@ -125,8 +132,11 @@ public sealed class UserManagementService(
             DisplayName = request.DisplayName.Trim(),
             Email = email,
             UserName = email,
+            // The admin chose this password, so the user must replace it before using the dashboard.
+            MustChangePassword = true,
         };
 
+        // User, role link and invitation email are saved together: no invitation for an account that wasn't created.
         await using var transaction = await dbContext.Database.BeginTransactionAsync();
         var creation = await userManager.CreateAsync(user, request.Password);
         if (!creation.Succeeded)
@@ -135,40 +145,49 @@ public sealed class UserManagementService(
         }
 
         EnsureSucceeded(await userManager.AddToRoleAsync(user, role.Name!));
+        await QueueInvitationAsync(user, role.Name!, currentUserId);
         await transaction.CommitAsync();
 
         return (await GetAsync(user.Id))!;
     }
 
+    public async Task<AdminUserResponse> ResendInvitationAsync(Guid currentUserId, Guid id)
+    {
+        var user = await FindUserAsync(id);
+        if (!user.MustChangePassword)
+        {
+            throw new BusinessRuleException("This user has already set their password, so there's no invitation to resend.");
+        }
+
+        if (!user.IsActive)
+        {
+            throw new BusinessRuleException("Reactivate this user before sending a new invitation.");
+        }
+
+        var role = (await userManager.GetRolesAsync(user)).FirstOrDefault(AppRoles.IsStaff)
+            ?? throw new BusinessRuleException("Only staff accounts receive invitations.");
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync();
+        // A new stamp invalidates every earlier invitation link, so only the newest email works.
+        EnsureSucceeded(await userManager.UpdateSecurityStampAsync(user));
+        await QueueInvitationAsync(user, role, currentUserId);
+        await transaction.CommitAsync();
+
+        return (await GetAsync(id))!;
+    }
+
     public async Task<AdminUserResponse> UpdateDetailsAsync(Guid id, UpdateUserRequest request)
     {
         var user = await FindUserAsync(id);
-        var email = request.Email.Trim();
-
-        var owner = await userManager.FindByEmailAsync(email);
-        if (owner is not null && owner.Id != id)
-        {
-            throw new RequestValidationException(nameof(UpdateUserRequest.Email), "Another account already uses this email.");
-        }
-
-        await using var transaction = await dbContext.Database.BeginTransactionAsync();
         user.DisplayName = request.DisplayName.Trim();
-        if (!string.Equals(user.Email, email, StringComparison.Ordinal))
-        {
-            // These also refresh the normalized values and the security stamp (old tokens stop working).
-            EnsureSucceeded(await userManager.SetEmailAsync(user, email));
-            EnsureSucceeded(await userManager.SetUserNameAsync(user, email));
-        }
-
         EnsureSucceeded(await userManager.UpdateAsync(user));
-        await transaction.CommitAsync();
 
         return (await GetAsync(id))!;
     }
 
     public async Task<AdminUserResponse> ChangeRoleAsync(Guid currentUserId, Guid id, string roleName)
     {
-        var role = await FindRoleAsync(roleName);
+        var role = await FindStaffRoleAsync(roleName);
         var user = await FindUserAsync(id);
 
         if (id == currentUserId)
@@ -180,6 +199,13 @@ public sealed class UserManagementService(
         if (currentRoles.Count == 1 && currentRoles[0] == role.Name)
         {
             return (await GetAsync(id))!;
+        }
+
+        // Staff (Admin/Editor) and customers are separate kinds of account: a shopper's account, cart and
+        // orders never become a back-office login, and staff are never turned into shoppers.
+        if (!currentRoles.Any(AppRoles.IsStaff))
+        {
+            throw new BusinessRuleException("Only staff roles can be changed. Customer accounts can't be turned into admin or editor accounts.");
         }
 
         if (currentRoles.Contains(AppRoles.Admin) && role.Name != AppRoles.Admin && user.IsActive)
@@ -233,7 +259,11 @@ public sealed class UserManagementService(
         return await dbContext.Roles
             .AsNoTracking()
             .OrderBy(role => role.Name)
-            .Select(role => new RoleResponse(role.Id, role.Name!, dbContext.UserRoles.Count(link => link.RoleId == role.Id)))
+            .Select(role => new RoleResponse(
+                role.Id,
+                role.Name!,
+                dbContext.UserRoles.Count(link => link.RoleId == role.Id),
+                role.Name == AppRoles.Admin || role.Name == AppRoles.Editor))
             .ToListAsync();
     }
 
@@ -251,7 +281,7 @@ public sealed class UserManagementService(
 
     private static AdminUserResponse ToResponse(UserRow row)
     {
-        var primaryRole = row.Roles.Contains(AppRoles.Admin) ? AppRoles.Admin : row.Roles.FirstOrDefault() ?? "None";
+        var primaryRole = AppRoles.All.FirstOrDefault(row.Roles.Contains) ?? row.Roles.FirstOrDefault() ?? "None";
         return new AdminUserResponse(
             row.User.Id,
             row.User.DisplayName,
@@ -260,15 +290,36 @@ public sealed class UserManagementService(
             row.Roles.Order().ToList(),
             row.User.IsActive,
             row.User.CreatedAtUtc,
-            row.OrderCount);
+            row.OrderCount,
+            row.User.MustChangePassword);
     }
 
     private async Task<IdentityRole<Guid>> FindRoleAsync(string roleName) =>
         await roleManager.FindByNameAsync(roleName.Trim())
             ?? throw new RequestValidationException("Role", $"'{roleName}' is not a valid role.");
 
+    /// <summary>Admins can only assign Admin or Editor. Customers sign up themselves through registration.</summary>
+    private async Task<IdentityRole<Guid>> FindStaffRoleAsync(string roleName)
+    {
+        var role = await FindRoleAsync(roleName);
+        if (!AppRoles.IsStaff(role.Name))
+        {
+            throw new RequestValidationException("Role", "Choose Admin or Editor. Customers create their own accounts by registering on the store.");
+        }
+
+        return role;
+    }
+
     private async Task<ApplicationUser> FindUserAsync(Guid id) =>
         await userManager.FindByIdAsync(id.ToString()) ?? throw new NotFoundException("User not found.");
+
+    // Must run inside the caller's transaction (the outbox rule). The token is generated after every change that
+    // touches the SecurityStamp, because a stamp change would make it invalid.
+    private async Task QueueInvitationAsync(ApplicationUser user, string role, Guid invitedByUserId)
+    {
+        var token = await userManager.GeneratePasswordResetTokenAsync(user);
+        await notificationEmails.QueueStaffInvitationAsync(user.Id, role, token, invitedByUserId);
+    }
 
     private async Task EnsureAnotherActiveAdminExistsAsync(Guid excludedUserId)
     {

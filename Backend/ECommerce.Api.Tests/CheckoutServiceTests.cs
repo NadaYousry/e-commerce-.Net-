@@ -180,6 +180,30 @@ public sealed class CheckoutServiceTests : SqliteTestBase
         Assert.Equal(0, await StockOf(context, product.Id));
     }
 
+    [Theory]
+    [InlineData("4242 4242 4242 4242")]
+    [InlineData("4242-4242-4242-4242")]
+    [InlineData("4242424242424242")]
+    public void CardNumberPattern_AcceptsDigitsGroupedBySingleSpacesOrDashes(string number)
+    {
+        Assert.Equal("4242424242424242", CardValidator.Validate(Card(number), DateTimeOffset.UtcNow));
+    }
+
+    [Theory]
+    [InlineData("4242.4242.4242.4242")]   // other separators (the digits alone would pass Luhn)
+    [InlineData("4242a4242 4242 4242")]   // letters
+    [InlineData("4242  4242 4242 4242")]  // doubled separator
+    [InlineData(" 4242 4242 4242 4242")]  // leading space
+    [InlineData("4242 4242 4242 4242-")]  // trailing separator
+    [InlineData("4242 4242 42")]          // fewer than 12 digits
+    [InlineData("42424242424242424242")]  // more than 19 digits
+    public void CardNumberPattern_RejectsAnythingElse(string number)
+    {
+        var error = Assert.Throws<RequestValidationException>(() => CardValidator.Validate(Card(number), DateTimeOffset.UtcNow));
+
+        Assert.True(error.Errors.ContainsKey("Card.Number"));
+    }
+
     [Fact]
     public async Task InvalidCardNumber_IsRejectedBeforeAnythingIsSaved()
     {

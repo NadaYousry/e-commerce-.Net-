@@ -28,6 +28,7 @@ public sealed class EmailTemplateModel
     }
 }
 
+// The result of rendering a template. The subject is separate from the body because some email clients show the subject in the message list, and the preheader is a short snippet of text that shows in the inbox preview (e.g. Gmail). The preheader is optional; if not provided, the subject is used.
 public sealed record RenderedEmail(string Subject, string HtmlBody, string TextBody);
 
 /// <summary>

@@ -12,7 +12,7 @@ namespace ECommerce.Api.Features.ProductImages;
 /// </summary>
 [ApiController]
 [Route("api/admin/uploads/images")]
-[Authorize(Roles = AppRoles.Admin)]
+[Authorize(Roles = AppRoles.CatalogManagers)]
 public sealed class AdminUploadsController(ITemporaryUploadService uploads) : ControllerBase
 {
     // multipart/form-data with one or more "files" parts. 5 files x 5 MB fits under this limit.
@@ -32,7 +32,7 @@ public sealed class AdminUploadsController(ITemporaryUploadService uploads) : Co
 /// <summary>Images of an existing product (edit page).</summary>
 [ApiController]
 [Route("api/admin/products/{productId:int}/images")]
-[Authorize(Roles = AppRoles.Admin)]
+[Authorize(Roles = AppRoles.CatalogManagers)]
 public sealed class AdminProductImagesController(IProductImageService imageService) : ControllerBase
 {
     // Attaches images uploaded with POST /api/admin/uploads/images.

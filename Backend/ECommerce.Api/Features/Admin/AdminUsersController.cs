@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace ECommerce.Api.Features.Admin;
 
-// Only admins reach any of these endpoints. Business rules (valid roles, no self-demotion,
+// Only admins reach any of these endpoints. Business rules (staff-only roles, no self-demotion,
 // keep at least one active admin) live in UserManagementService.
 [ApiController]
 [Route("api/admin")]
@@ -26,9 +26,13 @@ public sealed class AdminUsersController(IUserManagementService users) : Control
     [HttpPost("users")]
     public async Task<ActionResult<AdminUserResponse>> CreateUser([FromBody] CreateUserRequest request)
     {
-        var created = await users.CreateAsync(request);
+        var created = await users.CreateAsync(User.GetUserId(), request);
         return CreatedAtAction(nameof(GetUser), new { id = created.Id }, created);
     }
+
+    [HttpPost("users/{id:guid}/invitation")]
+    public async Task<ActionResult<AdminUserResponse>> ResendInvitation(Guid id) =>
+        Ok(await users.ResendInvitationAsync(User.GetUserId(), id));
 
     [HttpPut("users/{id:guid}")]
     public async Task<ActionResult<AdminUserResponse>> UpdateUser(Guid id, [FromBody] UpdateUserRequest request) =>

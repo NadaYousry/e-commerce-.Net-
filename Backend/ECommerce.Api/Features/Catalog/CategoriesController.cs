@@ -99,7 +99,7 @@ public sealed class CategoriesController(ICategoryService categories) : Controll
 
 [ApiController]
 [Route("api/admin/categories")]
-[Authorize(Roles = AppRoles.Admin)]
+[Authorize(Roles = AppRoles.CatalogManagers)]
 public sealed class AdminCategoriesController(ICategoryService categories) : ControllerBase
 {
     [HttpGet]

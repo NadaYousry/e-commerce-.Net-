@@ -17,7 +17,7 @@ public interface ITemporaryUploadService
 
     /// <summary>Removes an upload the admin changed their mind about. Only the uploader can remove it.</summary>
     Task DeleteAsync(Guid userId, Guid uploadId);
-
+    // expired uploads are automatically removed by a background job, so the admin doesn't have to worry about it.
     /// <summary>Deletes expired uploads and any stray temporary files. Returns how many files were removed.</summary>
     Task<int> DeleteExpiredAsync(CancellationToken cancellationToken = default);
 }
@@ -88,6 +88,7 @@ public sealed class TemporaryUploadService(
                     SizeBytes = files[index].Length,
                     OriginalFileName = DisplayName(files[index].FileName),
                     CreatedAtUtc = now,
+                    // The expiration is stored in the database so the cleanup job can find expired uploads without reading the file system.
                     ExpiresAtUtc = now.AddHours(_options.TemporaryUploadLifetimeHours),
                 });
             }

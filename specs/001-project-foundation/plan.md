@@ -1,5 +1,11 @@
 # Project Foundation Plan
 
+> **Revision 2026-11-26:** this is the original plan for the first proof of concept. These parts were superseded; see "Status and Revisions" in `spec.md` and the later specs:
+> - **Frontend libraries:** Axios and React Router DOM were replaced by a `fetch` wrapper (`src/api.js`) and a small router (`src/router.jsx`). The token is in `localStorage`, and the cart is on the server (spec 008).
+> - **Backend folders:** feature folders (`Features/*`, `Domain`, `Infrastructure`, `Common`) replaced `Controllers/Contracts/Services/Data/Entities`. The no-repository decision stands.
+> - **Checkout outline, steps 2 and 4–5:** cart lines come from the server cart, not the request. A declined card leaves the order `Pending` with a `Failed` payment that can be retried, and payments are separate attempts (specs 009, 010).
+> - **Validation strategy:** frontend tests (Vitest) were not added; ESLint runs on the frontend.
+
 ## Architecture
 
 ```text

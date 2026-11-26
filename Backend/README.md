@@ -21,7 +21,7 @@ EF Core applies pending versioned migrations to `Backend/ECommerce.Api/ecommerce
 dotnet run --project Backend/ECommerce.Api/ECommerce.Api.csproj
 ```
 
-The API is configured to run with local development settings. In Development, built-in OpenAPI is available at `/openapi/v1.json`, and the first startup seeds three sample products if the product table is empty. Restarting the API does not duplicate those products. See the root README.md for the features, endpoints and folder structure.
+The API is configured to run with local development settings. In Development, built-in OpenAPI is available at `/openapi/v1.json`, every startup adds any missing sample categories and products (`DevelopmentProductSeeder`, matched by name). Restarting the API never duplicates them or overwrites admin edits. Development also seeds an admin account (see the root README). See the root README.md for the features, endpoints and folder structure.
 
 ## EF Core Learning Loop
 

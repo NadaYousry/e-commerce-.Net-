@@ -136,7 +136,8 @@ public sealed class OrderService(
     public async Task<OrderDetailsResponse> GetForAdminAsync(int orderId) =>
         await LoadDetailsAsync(orderId, userId: null, forAdmin: true) ?? throw new NotFoundException("Order not found.");
 
-    public async Task<OrderDetailsResponse> UpdateStatusByAdminAsync(Guid adminId, int orderId, OrderStatus newStatus)
+    // Called by any order manager (admin or editor); staffId is recorded in the status history.
+    public async Task<OrderDetailsResponse> UpdateStatusByAdminAsync(Guid staffId, int orderId, OrderStatus newStatus)
     {
         var current = await dbContext.Orders
             .Where(order => order.Id == orderId)
@@ -150,7 +151,7 @@ public sealed class OrderService(
                 : $"An order that is {Describe(current)} can't be changed to {Describe(newStatus)}.");
         }
 
-        await ChangeStatusAsync(orderId, current, newStatus, adminId);
+        await ChangeStatusAsync(orderId, current, newStatus, staffId);
         return await GetForAdminAsync(orderId);
     }
 
@@ -231,10 +232,14 @@ public sealed class OrderService(
 
         dbContext.OrderStatusHistory.Add(new OrderStatusHistory { OrderId = orderId, Status = newStatus, ChangedAtUtc = now, ChangedByUserId = actorId });
         await dbContext.SaveChangesAsync();
+        // Built from the data saved just above (e.g. refund recorded), in the same transaction.
         if (newStatus == OrderStatus.Cancelled)
         {
-            // Built from the data saved just above (refund recorded, status Cancelled), in the same transaction.
             await notificationEmails.QueueOrderCancellationAsync(orderId);
+        }
+        else if (newStatus == OrderStatus.OutForDelivery)
+        {
+            await notificationEmails.QueueOrderOutForDeliveryAsync(orderId);
         }
 
         await transaction.CommitAsync();

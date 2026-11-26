@@ -146,6 +146,33 @@ public sealed class EmailNotificationTests : IDisposable
         Assert.Contains("you haven&#39;t been charged", Assert.Single(await OutboxAsync(), m => m.Type == "OrderCancellation").HtmlBody);
     }
 
+    [Fact]
+    public async Task OutForDelivery_SetByAnEditor_QueuesOneEmailWithTheAmountToHaveReady()
+    {
+        var (customer, _) = await CustomerWithCartAsync("Mirror", price: 400m, quantity: 1);
+        var order = await CheckoutAsync(customer, "CashOnDelivery");
+        await _factory.CreateUserAsync("editor@example.com", AppRoles.Editor);
+        var editor = await _factory.SignInAsync("editor@example.com");
+
+        foreach (var status in new[] { "Preparing", "Shipped" })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await editor.PutAsJsonAsync($"/api/admin/orders/{order.Id}/status", new { status })).StatusCode);
+        }
+
+        Assert.DoesNotContain(await OutboxAsync(), m => m.Type == "OrderOutForDelivery"); // not for Preparing or Shipped
+
+        var outForDelivery = await editor.PutAsJsonAsync($"/api/admin/orders/{order.Id}/status", new { status = "OutForDelivery" });
+        var delivered = await editor.PutAsJsonAsync($"/api/admin/orders/{order.Id}/status", new { status = "Delivered" });
+
+        Assert.Equal(HttpStatusCode.OK, outForDelivery.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, delivered.StatusCode);
+        var email = Assert.Single(await OutboxAsync(), m => m.Type == "OrderOutForDelivery");
+        Assert.Equal($"Order #{order.Id} is out for delivery", email.Subject);
+        Assert.Contains("Please have EGP 475.00 ready for the courier.", email.HtmlBody);
+        Assert.Contains("7 Nile Street", email.HtmlBody);
+        Assert.Contains($"/orders/{order.Id}", email.HtmlBody);
+    }
+
     // ---------- Helpers ----------
 
     private Task<List<EmailOutboxMessage>> OutboxAsync() => _factory.WithDbAsync(db => db.EmailOutbox.AsNoTracking().OrderBy(m => m.Id).ToListAsync());

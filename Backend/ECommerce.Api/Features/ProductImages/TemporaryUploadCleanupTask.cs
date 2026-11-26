@@ -9,6 +9,7 @@ public sealed class TemporaryUploadCleanupTask(ITemporaryUploadService uploads, 
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
+        // The TemporaryUploadService.DeleteExpiredAsync method deletes expired uploads and any stray temporary files. It returns the number of files that were removed. If any files were deleted, we log the count for monitoring purposes.
         var deleted = await uploads.DeleteExpiredAsync(cancellationToken);
         if (deleted > 0)
         {

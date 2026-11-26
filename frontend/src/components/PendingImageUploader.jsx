@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiRequest } from '../api'
-import { ACCEPTED_TYPES, MAX_IMAGES_PER_PRODUCT as MAX_IMAGES, MAX_SIZE_MB, checkFiles, uploadTemporary } from '../imageUpload'
+import { ACCEPT_ATTRIBUTE, ALLOWED_TYPES_TEXT, MAX_IMAGES_PER_PRODUCT as MAX_IMAGES, MAX_SIZE_MB, checkFiles, uploadTemporary } from '../imageUpload'
 import { useStore } from '../store'
 import { Alert } from './ui/Feedback'
 import Icon from './ui/Icon'
@@ -143,7 +143,7 @@ function PendingImageUploader({ items, onChange, primaryKey, onPrimaryChange }) 
         ref={replaceRef}
         type="file"
         hidden
-        accept={ACCEPTED_TYPES.join(',')}
+        accept={ACCEPT_ATTRIBUTE}
         onChange={(event) => {
           const file = event.target.files[0]
           const item = items.find((candidate) => candidate.key === replacingKey)
@@ -169,7 +169,7 @@ function PendingImageUploader({ items, onChange, primaryKey, onPrimaryChange }) 
           ref={inputRef}
           type="file"
           multiple
-          accept={ACCEPTED_TYPES.join(',')}
+          accept={ACCEPT_ATTRIBUTE}
           onChange={(event) => {
             if (event.target.files.length) addFiles(event.target.files)
             event.target.value = ''
@@ -177,7 +177,7 @@ function PendingImageUploader({ items, onChange, primaryKey, onPrimaryChange }) 
         />
         <Icon name="upload" size={24} />
         <strong>Drop images here or click to browse</strong>
-        <small>JPG, PNG or WebP · up to {MAX_SIZE_MB} MB each · up to {MAX_IMAGES} images</small>
+        <small>{ALLOWED_TYPES_TEXT} only · up to {MAX_SIZE_MB} MB each · up to {MAX_IMAGES} images</small>
       </label>
 
       {error && <Alert tone="error">{error}</Alert>}

@@ -16,6 +16,7 @@ public sealed class EmailOutboxProcessor(
     /// <summary>Sends one batch of due messages. Returns how many were sent.</summary>
     public async Task<int> SendDueAsync(CancellationToken cancellationToken = default)
     {
+        // options comming from appsettings.json, e.g. Outbox:BatchSize = 10, Outbox:MaxAttempts = 5, Outbox:PollIntervalSeconds = 30
         var settings = options.Value.Outbox;
         var now = timeProvider.GetUtcNow();
         var due = await dbContext.EmailOutbox

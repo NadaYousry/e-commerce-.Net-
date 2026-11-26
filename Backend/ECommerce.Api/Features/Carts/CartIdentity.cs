@@ -96,7 +96,7 @@ public sealed class CartOwnerResolver(GuestCartCookie guestCartCookie)
         var user = context.User;
         if (user.Identity?.IsAuthenticated == true)
         {
-            // Admins never shop (they're also blocked from checkout), so they have no cart.
+            // Staff (admins, editors) never shop (they're also blocked from checkout), so they have no cart.
             if (!user.IsInRole(AppRoles.Customer))
             {
                 throw new ForbiddenException("Only customer accounts have a shopping cart.");

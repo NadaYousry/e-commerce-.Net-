@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { apiRequest, imageUrl } from '../api'
 import { useStore } from '../store'
-import { ACCEPTED_TYPES, MAX_SIZE_MB, checkFiles, uploadTemporary } from '../imageUpload'
+import { ACCEPT_ATTRIBUTE, ALLOWED_TYPES_TEXT, MAX_SIZE_MB, checkFiles, uploadTemporary } from '../imageUpload'
 import { useConfirm } from './ui/ConfirmDialog'
 import { Alert } from './ui/Feedback'
 import Icon from './ui/Icon'
@@ -129,13 +129,13 @@ function ProductImageManager({ productId, images, onChange }) {
           ref={inputRef}
           type="file"
           multiple
-          accept={ACCEPTED_TYPES.join(',')}
+          accept={ACCEPT_ATTRIBUTE}
           disabled={uploading}
           onChange={(event) => event.target.files.length && upload(event.target.files)}
         />
         {uploading ? <span className="spinner" aria-hidden="true" /> : <Icon name="upload" size={24} />}
         <strong>{uploading ? 'Uploading…' : 'Drop images here or click to browse'}</strong>
-        <small>JPG, PNG or WebP · up to {MAX_SIZE_MB} MB each · {MAX_FILES} at a time</small>
+        <small>{ALLOWED_TYPES_TEXT} only · up to {MAX_SIZE_MB} MB each · {MAX_FILES} at a time</small>
       </label>
 
       {error && <Alert tone="error">{error}</Alert>}

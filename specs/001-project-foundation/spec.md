@@ -1,5 +1,25 @@
 # Project Foundation Specification
 
+> **Status:** Implemented, then extended. This is the original foundation spec for the first proof of concept. It is kept as the decision record. Where a decision later changed, the table below says what replaced it and which spec describes today's behaviour. Revised 2026-11-26.
+
+## Status and Revisions
+
+| Original decision (below) | What the code does now | Spec |
+|---|---|---|
+| Token kept in `sessionStorage` | Kept in `localStorage`; the app signs out on any `401` and at the token's expiry time | 004 |
+| Cart kept in the browser (`localStorage`) | Server cart for guests (HttpOnly cookie) and customers; an old browser cart is uploaded once | 008 |
+| Mock-card success/decline chosen by a Development-only switch; card numbers never collected | Mock gateway reacts to test card numbers (enabled by `Payments:MockGatewayEnabled`). The number is validated (shared pattern + Luhn); only the last 4 digits are stored | 009 |
+| Declined card → order `Cancelled`, payment `Failed` | Order stays `Pending` with payment `Failed`, and the customer can retry | 009 |
+| Order status `Confirmed` / `Cancelled` only | Delivery path `Pending → Confirmed → Preparing → Shipped → OutForDelivery → Delivered`, or `Cancelled` | 007 |
+| No shipping fee | Per-country delivery fee with a free-delivery threshold, fixed on the order | 010 |
+| Admin / product-management screens out of scope | Admin and Editor dashboard: products, offers, images, categories and orders for both roles; users for admins only | 005, 006, 011, 013, 014 |
+| Discount codes out of scope | Still no codes; product-level offers (percentage or fixed amount) added | 005 |
+| No emails | Welcome, order confirmation, out-for-delivery, cancellation and staff invitation emails through an outbox | 012, 014 |
+| Axios + React Router DOM | `fetch` wrapper (`src/api.js`) and a small History-API router (`src/router.jsx`) | README |
+| Frontend tests with Vitest and React Testing Library | Not added. The backend has 174 xUnit tests | tasks.md |
+
+Unchanged: .NET 10, SQLite + EF Core migrations, Identity + JWT, EGP only, separate order and payment status, server-side pricing, and never trusting browser-sent prices, totals or statuses.
+
 ## Purpose
 Build a small, working e-commerce POC that also teaches a React developer how an ASP.NET Core API, its database, and its request lifecycle fit together. Specifications and plans are reviewed before the corresponding implementation begins.
 

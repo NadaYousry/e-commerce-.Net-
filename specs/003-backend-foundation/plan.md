@@ -1,5 +1,7 @@
 # Backend Foundation Plan
 
+> **Revision 2026-11-26:** the project shape below was replaced by feature folders. `Program.cs` now only calls `AddApiDefaults`, `AddPersistence`, `AddIdentityAndJwt`, `AddFeatures`, `AddInfrastructure` and `AddFrontendCors` (in `Extensions/`), then sets the middleware order. The migration workflow below is unchanged and still the one to follow.
+
 ## Project Shape
 
 ```text

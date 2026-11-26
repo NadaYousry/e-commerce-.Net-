@@ -11,16 +11,18 @@ import AdminUserFormPage from './pages/AdminUserFormPage'
 import AdminUsersPage from './pages/AdminUsersPage'
 import AuthPage from './pages/AuthPage'
 import CartPage from './pages/CartPage'
+import ChangePasswordPage from './pages/ChangePasswordPage'
 import CheckoutPage from './pages/CheckoutPage'
 import HomePage from './pages/HomePage'
 import OrderDetailsPage from './pages/OrderDetailsPage'
 import OrdersPage from './pages/OrdersPage'
 import PaymentResultPage from './pages/PaymentResultPage'
 import ProductDetailsPage from './pages/ProductDetailsPage'
+import SetPasswordPage from './pages/SetPasswordPage'
 import { Link, useRouter } from './router'
 import { useStore } from './store'
 
-// Admin pages render their own AdminLayout (sidebar shell); they are never wrapped in the storefront layout.
+// Dashboard pages (admins and editors) render their own AdminLayout (sidebar shell); never the storefront layout.
 function renderAdminPage(pathname) {
   const editMatch = pathname.match(/^\/admin\/products\/(\d+)\/edit\/?$/)
   if (editMatch) {
@@ -108,15 +110,25 @@ function Redirect({ to }) {
 
 function App() {
   const { pathname } = useRouter()
-  const { isAdmin } = useStore()
+  const { isStaff, user } = useStore()
+
+  // The link from a staff invitation email. Works signed out, and replaces any current session on success.
+  if (pathname.replace(/\/$/, '') === '/set-password') {
+    return <SetPasswordPage />
+  }
+
+  // A temporary password must be replaced first. The URL is kept, so the requested page opens right after.
+  if (user?.mustChangePassword) {
+    return <ChangePasswordPage />
+  }
 
   if (pathname.startsWith('/admin')) {
-    // Non-admins are sent away by RequireAdmin inside AdminLayout (the API also returns 403).
+    // Customers, guests, and editors on admin-only pages are sent away by RequireStaff inside AdminLayout (the API also returns 403).
     return renderAdminPage(pathname) ?? <Layout><NotFound /></Layout>
   }
 
-  // Admins get the dashboard only, never the storefront (the API also refuses them checkout).
-  if (isAdmin) {
+  // Staff (admins, editors) get the dashboard only, never the storefront (the API also refuses them checkout).
+  if (isStaff) {
     return <Redirect to="/admin" />
   }
 
